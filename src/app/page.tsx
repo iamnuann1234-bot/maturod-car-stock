@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 
 type CarStatus = 'available' | 'reserved' | 'sold';
@@ -143,16 +142,10 @@ export default function CustomerStorefrontPage() {
           <div className="flex items-center gap-2 sm:gap-3">
             <a
               href={DEALER_INFO.phoneHref}
-              className="bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-medium px-3 py-2 rounded-xl transition"
+              className="bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl transition"
             >
               โทร {DEALER_INFO.phoneDisplay}
             </a>
-            <Link
-              href="/admin"
-              className="bg-purple-600 hover:bg-purple-500 text-white text-xs sm:text-sm font-medium px-3 py-2 rounded-xl transition"
-            >
-              หลังบ้าน
-            </Link>
           </div>
         </div>
 

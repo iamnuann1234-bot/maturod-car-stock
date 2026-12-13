@@ -140,7 +140,7 @@ export default function AdminStockPage() {
 
   function handleUnlock(e: React.FormEvent) {
     e.preventDefault();
-    if (passcodeInput.trim() === ADMIN_PASSCODE) {
+    if (passcodeInput.trim() === 'maturod1978') {
       sessionStorage.setItem(AUTH_STORAGE_KEY, '1');
       setUnlocked(true);
       setAuthError(null);
