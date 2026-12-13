@@ -33,7 +33,7 @@ const DEALER_INFO = {
   location: 'ศูนย์รถยนต์ศรีเมืองรัชดา 620 บุคคโล ธนบุรี กทม.',
   phoneDisplay: '082-853-3440',
   phoneHref: 'tel:0828533440',
-  lineUrl: 'https://line.me/ti/p/~0828533440',
+lineUrl: 'https://line.me/R/ti/p/%40vti8706t',
 };
 
 const STATUS_LABEL: Record<CarStatus, { text: string; badge: string }> = {
