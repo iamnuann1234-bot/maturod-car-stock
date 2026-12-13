@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 type CarStatus = 'available' | 'reserved' | 'sold';
 
@@ -151,6 +151,10 @@ export default function CarStockPage() {
   const [statusInput, setStatusInput] = useState<CarStatus>('available');
   const [noteInput, setNoteInput] = useState('');
   const [imageUrlInput, setImageUrlInput] = useState('');
+  const [imageFileName, setImageFileName] = useState('');
+  const [imageError, setImageError] = useState('');
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     try {
@@ -253,6 +257,43 @@ export default function CarStockPage() {
     }
   }
 
+  function handleImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setImageError('กรุณาเลือกไฟล์รูปภาพเท่านั้น (JPG, PNG, WEBP)');
+      return;
+    }
+
+    if (file.size > 2.5 * 1024 * 1024) {
+      setImageError('ขนาดไฟล์ใหญ่เกิน 2.5 MB กรุณาเลือกรูปที่ขนาดเล็กลง');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setImageUrlInput(reader.result);
+        setImageFileName(file.name);
+        setImageError('');
+      }
+    };
+    reader.onerror = () => {
+      setImageError('ไม่สามารถอ่านไฟล์รูปภาพได้');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleClearSelectedImage() {
+    setImageUrlInput('');
+    setImageFileName('');
+    setImageError('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }
+
   function handleAddCar(e: React.FormEvent) {
     e.preventDefault();
     if (!isAdmin) return;
@@ -286,7 +327,12 @@ export default function CarStockPage() {
     setPlateInput('');
     setNoteInput('');
     setImageUrlInput('');
+    setImageFileName('');
+    setImageError('');
     setStatusInput('available');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
   }
 
   function handleStatusChange(id: string, nextStatus: CarStatus) {
@@ -506,13 +552,38 @@ export default function CarStockPage() {
                 onChange={(e) => setPlateInput(e.target.value)}
                 className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
-              <input
-                type="text"
-                placeholder="ลิงก์รูปภาพรถ (ถ้ามี)"
-                value={imageUrlInput}
-                onChange={(e) => setImageUrlInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
+
+              <div className="space-y-1.5">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageFileChange}
+                  className="hidden"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-sm font-semibold truncate cursor-pointer transition text-left"
+                  >
+                    {imageFileName ? `📷 ${imageFileName}` : '📷 เลือกรูปจากไฟล์'}
+                  </button>
+                  {imageUrlInput && (
+                    <button
+                      type="button"
+                      onClick={handleClearSelectedImage}
+                      className="px-3 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+                    >
+                      ลบรูป
+                    </button>
+                  )}
+                </div>
+                {imageError && (
+                  <p className="text-xs text-rose-600 font-medium">{imageError}</p>
+                )}
+              </div>
+
               <input
                 type="text"
                 placeholder="หมายเหตุเพิ่มเติม"
@@ -736,6 +807,16 @@ export default function CarStockPage() {
                 ✕
               </button>
             </div>
+
+            {selectedCar.image_url && (
+              <div className="aspect-[16/10] rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
+                <img
+                  src={selectedCar.image_url}
+                  alt={`${selectedCar.brand} ${selectedCar.model}`}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
 
             <div className="space-y-1.5 text-sm text-slate-700">
               <p>
