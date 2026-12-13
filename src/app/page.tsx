@@ -347,7 +347,7 @@ export default function CarStockPage() {
       : '';
     return `สวัสดีครับ/ค่ะ สนใจรถ ${car.brand} ${car.model} ปี ${car.year} (${priceText}${
       monthlyText ? ` • ${monthlyText}` : ''
-    }) จาก ${DEALER_INFO.shopName} ขอรายละเอียดเพิ่มเติมครับ`;
+    }) จาก $<img src="/logo-maturod.png" alt="มธุรส รถมือสอง" className="w-14 h-14 object-contain" />{DEALER_INFO.shopName} ขอรายละเอียดเพิ่มเติมครับ`;
   }
 
   async function handleCopyInquiry(car: Car) {
