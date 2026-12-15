@@ -174,13 +174,16 @@ function calculateInstallment(
   const safeDown = Math.min(safePrice, Math.max(0, downPayment));
   const loanAmount = Math.max(0, safePrice - safeDown);
   const years = months / 12;
-  const totalInterest = loanAmount * (Math.max(0, annualInterestPercent) / 100) * years;
-  const totalPayable = loanAmount + totalInterest;
-  const monthly = months > 0 ? Math.ceil(totalPayable / months) : 0;
+  const totalInterest =
+    loanAmount * (Math.max(0, annualInterestPercent) / 100) * years;
+  const totalBeforeVat = loanAmount + totalInterest;
+  const monthlyBeforeVat = months > 0 ? totalBeforeVat / months : 0;
+  const monthly = months > 0 ? Math.ceil(monthlyBeforeVat * 1.07) : 0;
 
   return {
     loanAmount,
     totalInterest: Math.round(totalInterest),
+    monthlyBeforeVat: Math.round(monthlyBeforeVat),
     monthly,
   };
 }
@@ -198,7 +201,7 @@ function buildInquiryText(
   if (customPlan && customPlan.monthly > 0) {
     financeText = ` • คำนวณเบื้องต้น ดาวน์ ${customPlan.downPayment.toLocaleString()} บาท ผ่อน ${
       customPlan.months
-    } งวด ประมาณ ${customPlan.monthly.toLocaleString()} บาท/เดือน`;
+    } งวด ประมาณ ${customPlan.monthly.toLocaleString()} บาท/เดือน (รวม VAT 7%)`;
   } else if (car.monthly_installment) {
     financeText = ` • ผ่อนประมาณ ${car.monthly_installment.toLocaleString()} บาท/เดือน`;
   }
@@ -322,7 +325,8 @@ export default function CarStockPage() {
   }, [cars]);
 
   const modalFinanceResult = useMemo(() => {
-    if (!selectedCar) return { loanAmount: 0, totalInterest: 0, monthly: 0 };
+    if (!selectedCar)
+      return { loanAmount: 0, totalInterest: 0, monthlyBeforeVat: 0, monthly: 0 };
     return calculateInstallment(
       selectedCar.price || 0,
       Number(modalDownPayment) || 0,
@@ -1164,19 +1168,19 @@ export default function CarStockPage() {
           )}
         </section>
 
-        {/* กล่องคำนวณค่างวดเบื้องต้นบนหน้าเว็บ */}
+        {/* กล่องคำนวณค่างวดเบื้องต้นบนหน้าเว็บ (รวม VAT 7%) */}
         <section className="bg-white rounded-3xl border border-purple-200 p-6 sm:p-8 shadow-xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-100 pb-4">
             <div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-purple-800">
-                INSTALLMENT CALCULATOR
+                INSTALLMENT CALCULATOR • รวม VAT 7%
               </p>
               <h2 className="text-xl sm:text-2xl font-extrabold text-slate-950 mt-0.5">
-                คำนวณค่างวดเบื้องต้น
+                คำนวณค่างวดเบื้องต้น (รวม VAT 7%)
               </h2>
             </div>
             <span className="text-xs text-slate-500">
-              *ตัวเลขเป็นการคำนวณเบื้องต้น เงื่อนไขจริงขึ้นอยู่กับไฟแนนซ์และเครดิตผู้เช่าซื้อ
+              *คำนวณรวม VAT 7% แล้ว เงื่อนไขจริงขึ้นอยู่กับไฟแนนซ์และเครดิตผู้เช่าซื้อ
             </span>
           </div>
 
@@ -1248,7 +1252,7 @@ export default function CarStockPage() {
               </div>
             </div>
 
-            <div className="bg-purple-50 border border-purple-200 rounded-2xl p-5 space-y-3">
+            <div className="bg-purple-50 border border-purple-200 rounded-2xl p-5 space-y-2.5">
               <div className="flex justify-between text-xs text-slate-600">
                 <span>ยอดจัดไฟแนนซ์:</span>
                 <span className="font-bold text-slate-900">
@@ -1261,9 +1265,16 @@ export default function CarStockPage() {
                   {calcMonths} งวด ({calcMonths / 12} ปี)
                 </span>
               </div>
+              <div className="flex justify-between text-xs text-slate-600">
+                <span>ค่างวดก่อน VAT:</span>
+                <span className="font-semibold text-slate-700">
+                  {standaloneFinanceResult.monthlyBeforeVat.toLocaleString()}{' '}
+                  บาท/เดือน
+                </span>
+              </div>
               <div className="pt-2 border-t border-purple-200">
                 <p className="text-xs font-bold text-purple-900">
-                  ค่างวดโดยประมาณ
+                  ค่างวดโดยประมาณ (รวม VAT 7%)
                 </p>
                 <p className="text-3xl font-extrabold text-purple-950 mt-0.5">
                   {standaloneFinanceResult.monthly.toLocaleString()}{' '}
@@ -1323,7 +1334,7 @@ export default function CarStockPage() {
         </section>
       </main>
 
-      {/* หน้าต่างรายละเอียดรถ + คำนวณค่างวดของรถคันนั้น */}
+      {/* หน้าต่างรายละเอียดรถ + คำนวณค่างวดของรถคันนั้น (รวม VAT 7%) */}
       {selectedCar && (
         <div
           className="fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4 overflow-y-auto"
@@ -1402,7 +1413,7 @@ export default function CarStockPage() {
               <div className="bg-purple-50/80 border border-purple-200 rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-sm font-extrabold text-purple-950">
-                    คำนวณค่างวดเบื้องต้น (คันนี้)
+                    คำนวณค่างวดเบื้องต้น (รวม VAT 7%)
                   </h4>
                   <span className="text-xs text-purple-800 font-semibold">
                     ราคารถ {selectedCar.price.toLocaleString()} บาท
@@ -1464,15 +1475,24 @@ export default function CarStockPage() {
                 </div>
 
                 <div className="flex items-center justify-between pt-2 border-t border-purple-200">
-                  <div className="text-xs text-slate-600">
-                    ยอดจัด:{' '}
-                    <strong className="text-slate-900">
-                      {modalFinanceResult.loanAmount.toLocaleString()} บาท
-                    </strong>
+                  <div className="text-xs text-slate-600 space-y-0.5">
+                    <p>
+                      ยอดจัด:{' '}
+                      <strong className="text-slate-900">
+                        {modalFinanceResult.loanAmount.toLocaleString()} บาท
+                      </strong>
+                    </p>
+                    <p>
+                      ก่อน VAT:{' '}
+                      <span>
+                        {modalFinanceResult.monthlyBeforeVat.toLocaleString()}{' '}
+                        บาท/เดือน
+                      </span>
+                    </p>
                   </div>
                   <div className="text-right">
                     <span className="text-xs text-purple-900 font-bold block">
-                      ผ่อนประมาณ
+                      ผ่อนประมาณ (รวม VAT 7%)
                     </span>
                     <span className="text-xl font-extrabold text-purple-950">
                       {modalFinanceResult.monthly.toLocaleString()} บาท/เดือน
