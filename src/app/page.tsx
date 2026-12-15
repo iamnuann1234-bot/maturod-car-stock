@@ -59,6 +59,25 @@ const STATUS_LABEL: Record<
   },
 };
 
+const GUARANTEE_ITEMS = [
+  {
+    icon: '🛡️',
+    title: 'รถคัดเกรด ตรวจสอบได้จริง',
+    description:
+      'การันตีไม่มีชนหนัก พลิกคว่ำ จมน้ำ ไฟไหม้ และตัดต่อตัวถัง',
+  },
+  {
+    icon: '⏱️',
+    title: 'เลขไมล์แท้ ตรงประวัติดูแล',
+    description: 'ตรวจสอบประวัติได้ มั่นใจได้ทุกคันก่อนออกรถ',
+  },
+  {
+    icon: '🤝',
+    title: 'มั่นใจทุกการตัดสินใจ',
+    description: 'ยินดีรับซื้อคืนตามเงื่อนไขของทางร้าน',
+  },
+];
+
 const INITIAL_CARS: Car[] = [
   {
     id: 'car-1',
@@ -781,6 +800,43 @@ export default function CarStockPage() {
             })}
           </section>
         )}
+
+        <section className="bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white rounded-3xl p-6 sm:p-8 shadow-md border border-purple-800 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-800/80 pb-4">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                {DEALER_INFO.brandName} GUARANTEE
+              </p>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5">
+                มาตรฐานการรับประกันจาก {DEALER_INFO.shopName}
+              </h2>
+            </div>
+            <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/40 text-amber-200 text-xs font-bold">
+              ✓ ตรวจสอบคุณภาพก่อนส่งมอบทุกคัน
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {GUARANTEE_ITEMS.map((item) => (
+              <div
+                key={item.title}
+                className="bg-white/10 backdrop-blur-xs border border-purple-700/80 rounded-2xl p-4 space-y-1.5"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-xl" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                  <h3 className="text-base font-extrabold text-amber-300">
+                    {item.title}
+                  </h3>
+                </div>
+                <p className="text-sm text-purple-100 leading-relaxed">
+                  {item.description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
       </main>
 
       {selectedCar && (
