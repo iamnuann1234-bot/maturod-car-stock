@@ -24,10 +24,20 @@ interface Car {
   created_at?: string;
 }
 
+interface PromoConfig {
+  sideLabel: string;
+  headline: string;
+  title: string;
+  description: string;
+  perks: string[];
+  imageUrl: string;
+}
+
 const ADMIN_PASSCODE =
   process.env.NEXT_PUBLIC_ADMIN_PASSCODE || 'maturod2026';
 const AUTH_STORAGE_KEY = 'maturod_stock_admin_auth_v1';
 const LOCAL_CARS_STORAGE_KEY = 'maturod_car_stock_items_v1';
+const LOCAL_PROMO_STORAGE_KEY = 'maturod_promo_config_v1';
 
 const DEALER_INFO = {
   brandName: 'MATUROD CAR CENTER',
@@ -39,6 +49,20 @@ const DEALER_INFO = {
   phoneHref: 'tel:0828533440',
   lineUrl: 'https://line.me/R/ti/p/%40vti8706t',
   logoSrc: '/logo-maturod.png',
+};
+
+const DEFAULT_PROMO: PromoConfig = {
+  sideLabel: '🎁 โปรแจกแก้ว',
+  headline: 'โปรโมชันพิเศษ! ออกรถวันนี้ แถมฟรีแก้วน้ำที่ระลึก MATUROD CAR CENTER',
+  title: 'โปรโมชันแจกแก้วน้ำที่ระลึก',
+  description:
+    'ออกรถกับ มธุรส รถมือสอง วันนี้ รับฟรีทันที! แก้วน้ำเก็บความเย็นดีไซน์พิเศษจากทางร้าน (ของมีจำนวนจำกัด)',
+  perks: [
+    'แถมฟรี! แก้วน้ำที่ระลึก MATUROD CAR CENTER สำหรับลูกค้าที่ออกรถ',
+    'ออกรถง่าย จัดไฟแนนซ์ได้ทุกอาชีพ อนุมัติไว',
+    'บริการตรวจเช็กสภาพและถ่ายน้ำมันเครื่องก่อนส่งมอบทุกคัน',
+  ],
+  imageUrl: '/promo-glass.png',
 };
 
 const BODY_TYPES = [
@@ -212,6 +236,9 @@ function buildInquiryText(
 
 export default function CarStockPage() {
   const [cars, setCars] = useState<Car[]>(INITIAL_CARS);
+  const [promo, setPromo] = useState<PromoConfig>(DEFAULT_PROMO);
+  const [promoImgBroken, setPromoImgBroken] = useState(false);
+  const [promoSavedNotice, setPromoSavedNotice] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
 
   const [isAdmin, setIsAdmin] = useState(false);
@@ -236,6 +263,7 @@ export default function CarStockPage() {
   const [appliedCodeOrPlate, setAppliedCodeOrPlate] = useState('');
 
   const [selectedCar, setSelectedCar] = useState<Car | null>(null);
+  const [showPromoModal, setShowPromoModal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [logoBroken, setLogoBroken] = useState(false);
 
@@ -270,6 +298,7 @@ export default function CarStockPage() {
   const [imageError, setImageError] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const promoFileInputRef = useRef<HTMLInputElement | null>(null);
   const resultsSectionRef = useRef<HTMLElement | null>(null);
   const calculatorSectionRef = useRef<HTMLElement | null>(null);
   const guaranteeSectionRef = useRef<HTMLElement | null>(null);
@@ -288,6 +317,14 @@ export default function CarStockPage() {
           setCars(parsed);
         }
       }
+
+      const savedPromo = window.localStorage.getItem(LOCAL_PROMO_STORAGE_KEY);
+      if (savedPromo) {
+        const parsedPromo = JSON.parse(savedPromo);
+        if (parsedPromo && typeof parsedPromo === 'object') {
+          setPromo((prev) => ({ ...prev, ...parsedPromo }));
+        }
+      }
     } catch {
       // ใช้ค่าเริ่มต้นหากเบราว์เซอร์บล็อก storage
     } finally {
@@ -303,6 +340,15 @@ export default function CarStockPage() {
       // ข้ามหากบันทึกไม่สำเร็จ
     }
   }, [cars, isLoaded]);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    try {
+      window.localStorage.setItem(LOCAL_PROMO_STORAGE_KEY, JSON.stringify(promo));
+    } catch {
+      // ข้ามหากบันทึกไม่สำเร็จ
+    }
+  }, [promo, isLoaded]);
 
   useEffect(() => {
     if (selectedCar) {
@@ -529,6 +575,27 @@ export default function CarStockPage() {
     }
   }
 
+  function handlePromoImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return;
+    if (file.size > 2.5 * 1024 * 1024) {
+      alert('ขนาดไฟล์ใหญ่เกิน 2.5 MB กรุณาเลือกรูปที่ขนาดเล็กลง');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPromo((prev) => ({ ...prev, imageUrl: reader.result as string }));
+        setPromoImgBroken(false);
+        setPromoSavedNotice(true);
+        setTimeout(() => setPromoSavedNotice(false), 2500);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
   function handleAddCar(e: React.FormEvent) {
     e.preventDefault();
     if (!isAdmin) return;
@@ -611,9 +678,13 @@ export default function CarStockPage() {
       {/* แถบประกาศโปรโมชันและเวลาเปิดทำการด้านบนสุด */}
       <div className="bg-purple-950 text-purple-100 border-b border-amber-400/30">
         <div className="max-w-6xl mx-auto px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <p className="font-semibold text-amber-300">
-            ✨ ออกรถง่าย ฟรีดาวน์ตามเงื่อนไข • จัดไฟแนนซ์ได้ทุกอาชีพ • ส่งรถทั่วไทย
-          </p>
+          <button
+            type="button"
+            onClick={() => setShowPromoModal(true)}
+            className="font-semibold text-amber-300 hover:text-amber-200 text-left cursor-pointer"
+          >
+            🎁 {promo.headline} (คลิกดูรูปของแจก)
+          </button>
           <p className="text-purple-200 font-medium hidden sm:block">
             🕒 {DEALER_INFO.openHours} • มีรถในสต๊อก {visibleBaseCars.length} คัน
           </p>
@@ -662,7 +733,7 @@ export default function CarStockPage() {
             </div>
           </div>
 
-          {/* กลุ่มปุ่มติดต่อและจัดการสต๊อก (จัดเรียงไม่ซ้อน) */}
+          {/* กลุ่มปุ่มติดต่อและจัดการสต๊อก */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <a
               href={DEALER_INFO.phoneHref}
@@ -714,6 +785,14 @@ export default function CarStockPage() {
               <span className="text-purple-500">|</span>
               <button
                 type="button"
+                onClick={() => setShowPromoModal(true)}
+                className="hover:text-amber-200 cursor-pointer"
+              >
+                โปรแจกแก้วน้ำ
+              </button>
+              <span className="text-purple-500">|</span>
+              <button
+                type="button"
                 onClick={() =>
                   calculatorSectionRef.current?.scrollIntoView({
                     behavior: 'smooth',
@@ -723,7 +802,7 @@ export default function CarStockPage() {
               >
                 คำนวณค่างวด
               </button>
-              <span className="text-purple-500">|</span>
+              <span className="hidden sm:inline text-purple-500">|</span>
               <button
                 type="button"
                 onClick={() =>
@@ -731,7 +810,7 @@ export default function CarStockPage() {
                     behavior: 'smooth',
                   })
                 }
-                className="hover:text-amber-200 cursor-pointer"
+                className="hidden sm:inline hover:text-amber-200 cursor-pointer"
               >
                 การันตีคุณภาพ
               </button>
@@ -769,6 +848,107 @@ export default function CarStockPage() {
                 <p className="text-2xl font-extrabold text-rose-700 mt-1">
                   {summary.sold} คัน
                 </p>
+              </div>
+            </div>
+
+            {/* ส่วนจัดการรูปและข้อความโปรโมชันแจกแก้วน้ำ */}
+            <div className="bg-gradient-to-r from-purple-50 via-white to-amber-50/70 rounded-2xl border border-purple-300 p-5 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-purple-950">
+                    🎁 จัดการโปรโมชันและรูปของแจก (แสดงในแถบโปร &amp; ของแจก)
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    แนบรูปแก้วน้ำที่ระลึกหรือรูปแบนเนอร์โปรโมชันเพื่อให้ลูกค้ากดดูได้ทันที
+                  </p>
+                </div>
+                {promoSavedNotice && (
+                  <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    ✓ อัปเดตโปรโมชันแล้ว
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                <div className="space-y-2 md:col-span-2">
+                  <input
+                    type="text"
+                    value={promo.title}
+                    onChange={(e) =>
+                      setPromo((prev) => ({ ...prev, title: e.target.value }))
+                    }
+                    placeholder="หัวข้อโปรโมชัน"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold"
+                  />
+                  <input
+                    type="text"
+                    value={promo.headline}
+                    onChange={(e) =>
+                      setPromo((prev) => ({
+                        ...prev,
+                        headline: e.target.value,
+                      }))
+                    }
+                    placeholder="ข้อความแถบประกาศด้านบน"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs"
+                  />
+                  <textarea
+                    rows={2}
+                    value={promo.description}
+                    onChange={(e) =>
+                      setPromo((prev) => ({
+                        ...prev,
+                        description: e.target.value,
+                      }))
+                    }
+                    placeholder="รายละเอียดของแจก"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs"
+                  />
+                </div>
+
+                <div className="flex flex-col items-center gap-2 bg-white p-3 rounded-xl border border-purple-200">
+                  {promo.imageUrl && !promoImgBroken ? (
+                    <img
+                      src={promo.imageUrl}
+                      alt="รูปของแจกโปรโมชัน"
+                      onError={() => setPromoImgBroken(true)}
+                      className="w-28 h-28 object-cover rounded-xl border border-purple-200"
+                    />
+                  ) : (
+                    <div className="w-28 h-28 rounded-xl bg-purple-100 text-purple-800 flex flex-col items-center justify-center text-xs font-bold text-center p-2">
+                      <span className="text-2xl mb-1">🥤</span>
+                      <span>ยังไม่มีรูปของแจก</span>
+                    </div>
+                  )}
+
+                  <input
+                    ref={promoFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePromoImageFileChange}
+                    className="hidden"
+                  />
+                  <div className="flex gap-1.5 w-full">
+                    <button
+                      type="button"
+                      onClick={() => promoFileInputRef.current?.click()}
+                      className="flex-1 py-1.5 px-2.5 rounded-lg bg-amber-200 hover:bg-amber-300 text-purple-950 text-xs font-extrabold cursor-pointer"
+                    >
+                      📷 แนบรูปแก้วน้ำ
+                    </button>
+                    {promo.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPromo((prev) => ({ ...prev, imageUrl: '' }))
+                        }
+                        className="py-1.5 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
+                      >
+                        ลบ
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -935,120 +1115,158 @@ export default function CarStockPage() {
           </section>
         )}
 
-        {/* กรอบค้นหา 2 อันวางคู่กันซ้าย-ขวา โทนม่วง-เหลืองพาสเทล */}
+        {/* กรอบค้นหา 2 อันวางคู่กันซ้าย-ขวา โทนม่วง-เหลืองพาสเทล พร้อมแถบข้างโปรแจกแก้วน้ำ */}
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-          {/* กรอบที่ 1: ค้นหาตามประเภทรถและเรทผ่อน */}
+          {/* กรอบที่ 1: ค้นหาตามประเภทรถและเรทผ่อน + แถบข้างโปรโมชันแจกแก้วน้ำ */}
           <form
             onSubmit={handleApplyTypeAndBudgetSearch}
-            className="bg-gradient-to-br from-purple-100 via-purple-50 to-purple-100 text-purple-950 rounded-2xl p-5 shadow-xs border border-purple-200/90 border-l-4 border-l-amber-300 space-y-3.5"
+            className="bg-gradient-to-br from-purple-100 via-purple-50 to-purple-100 text-purple-950 rounded-2xl shadow-xs border border-purple-200/90 overflow-hidden flex"
           >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-extrabold text-purple-950">
-                ค้นหาตามประเภทรถและเรทผ่อน
-              </h2>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={handleResetAllFilters}
-                  className="text-xs font-bold text-purple-700 hover:text-purple-950 underline cursor-pointer"
-                >
-                  ล้างตัวกรอง
-                </button>
-              )}
-            </div>
+            {/* แถบข้างซ้ายสำหรับโปรโมชันและของแจกโทนพาสเทล */}
+            <button
+              type="button"
+              onClick={() => setShowPromoModal(true)}
+              title="คลิกดูรูปแก้วน้ำที่ระลึกและรายละเอียดโปรโมชัน"
+              className="w-12 sm:w-14 shrink-0 bg-gradient-to-b from-amber-200 via-amber-100 to-purple-200 hover:from-amber-300 hover:to-purple-300 border-r border-amber-300/90 flex flex-col items-center justify-center py-3 px-1 text-purple-950 transition cursor-pointer"
+            >
+              <span className="text-base leading-none mb-1" aria-hidden="true">
+                🎁
+              </span>
+              <span className="text-[11px] font-extrabold tracking-tight text-center leading-tight">
+                โปร &amp;
+                <br />
+                แจกแก้ว
+              </span>
+            </button>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <select
-                value={draftBodyType}
-                onChange={(e) => setDraftBodyType(e.target.value)}
-                aria-label="ประเภทรถ"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border border-purple-200 focus:border-purple-400 focus:outline-none"
-              >
-                <option value="all">ประเภทรถ (ทั้งหมด)</option>
-                {BODY_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </select>
+            <div className="flex-1 p-5 space-y-3.5 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold text-purple-950">
+                  ค้นหาตามประเภทรถและเรทผ่อน
+                </h2>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPromoModal(true)}
+                    className="inline-flex items-center gap-1.5 text-xs font-extrabold px-2.5 py-1 rounded-full bg-amber-200/90 hover:bg-amber-300 text-purple-950 border border-amber-300 cursor-pointer transition"
+                  >
+                    {promo.imageUrl && !promoImgBroken ? (
+                      <img
+                        src={promo.imageUrl}
+                        alt="แก้วน้ำที่ระลึก"
+                        onError={() => setPromoImgBroken(true)}
+                        className="w-4 h-4 rounded-full object-cover border border-purple-400"
+                      />
+                    ) : (
+                      <span>🥤</span>
+                    )}
+                    <span>โปรแจกแก้วน้ำ (ดูรูป)</span>
+                  </button>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={handleResetAllFilters}
+                      className="text-xs font-bold text-purple-700 hover:text-purple-950 underline cursor-pointer"
+                    >
+                      ล้างตัวกรอง
+                    </button>
+                  )}
+                </div>
+              </div>
 
-              <select
-                value={draftBudget}
-                onChange={(e) => setDraftBudget(e.target.value)}
-                aria-label="งบประมาณ"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border border-purple-200 focus:border-purple-400 focus:outline-none"
-              >
-                {BUDGET_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex justify-center">
-              <button
-                type="button"
-                onClick={() => setShowAdvancedSearch((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-800 hover:text-purple-950 transition cursor-pointer"
-              >
-                <span>ค้นหาขั้นสูง</span>
-                <span>{showAdvancedSearch ? '▲' : '▼'}</span>
-              </button>
-            </div>
-
-            {showAdvancedSearch && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-purple-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <select
-                  value={draftBrand}
-                  onChange={(e) => setDraftBrand(e.target.value)}
-                  aria-label="ยี่ห้อรถ"
-                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
+                  value={draftBodyType}
+                  onChange={(e) => setDraftBodyType(e.target.value)}
+                  aria-label="ประเภทรถ"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border border-purple-200 focus:border-purple-400 focus:outline-none"
                 >
-                  <option value="all">ทุกยี่ห้อ</option>
-                  {brands.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
+                  <option value="all">ประเภทรถ (ทั้งหมด)</option>
+                  {BODY_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
                     </option>
                   ))}
                 </select>
 
                 <select
-                  value={draftInstallment}
-                  onChange={(e) => setDraftInstallment(e.target.value)}
-                  aria-label="เรทผ่อนต่อเดือน"
-                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
+                  value={draftBudget}
+                  onChange={(e) => setDraftBudget(e.target.value)}
+                  aria-label="งบประมาณ"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border border-purple-200 focus:border-purple-400 focus:outline-none"
                 >
-                  {INSTALLMENT_OPTIONS.map((opt) => (
+                  {BUDGET_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
                   ))}
                 </select>
-
-                <select
-                  value={draftStatus}
-                  onChange={(e) =>
-                    setDraftStatus(e.target.value as 'all' | CarStatus)
-                  }
-                  aria-label="สถานะรถ"
-                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
-                >
-                  <option value="all">ทุกสถานะ</option>
-                  <option value="available">พร้อมขาย</option>
-                  <option value="reserved">จองแล้ว</option>
-                  {isAdmin && <option value="sold">ขายแล้ว</option>}
-                </select>
               </div>
-            )}
 
-            <button
-              type="submit"
-              className="w-full py-2.5 px-4 rounded-xl bg-amber-200 hover:bg-amber-300 text-purple-950 border border-amber-300 font-extrabold text-sm flex items-center justify-center gap-2 shadow-2xs transition cursor-pointer"
-            >
-              <span aria-hidden="true">🔍</span>
-              <span>ค้นหา</span>
-            </button>
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedSearch((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-800 hover:text-purple-950 transition cursor-pointer"
+                >
+                  <span>ค้นหาขั้นสูง</span>
+                  <span>{showAdvancedSearch ? '▲' : '▼'}</span>
+                </button>
+              </div>
+
+              {showAdvancedSearch && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-purple-200">
+                  <select
+                    value={draftBrand}
+                    onChange={(e) => setDraftBrand(e.target.value)}
+                    aria-label="ยี่ห้อรถ"
+                    className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
+                  >
+                    <option value="all">ทุกยี่ห้อ</option>
+                    {brands.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={draftInstallment}
+                    onChange={(e) => setDraftInstallment(e.target.value)}
+                    aria-label="เรทผ่อนต่อเดือน"
+                    className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
+                  >
+                    {INSTALLMENT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={draftStatus}
+                    onChange={(e) =>
+                      setDraftStatus(e.target.value as 'all' | CarStatus)
+                    }
+                    aria-label="สถานะรถ"
+                    className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
+                  >
+                    <option value="all">ทุกสถานะ</option>
+                    <option value="available">พร้อมขาย</option>
+                    <option value="reserved">จองแล้ว</option>
+                    {isAdmin && <option value="sold">ขายแล้ว</option>}
+                  </select>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full py-2.5 px-4 rounded-xl bg-amber-200 hover:bg-amber-300 text-purple-950 border border-amber-300 font-extrabold text-sm flex items-center justify-center gap-2 shadow-2xs transition cursor-pointer"
+              >
+                <span aria-hidden="true">🔍</span>
+                <span>ค้นหา</span>
+              </button>
+            </div>
           </form>
 
           {/* กรอบที่ 2: ค้นหาจากรหัสรถหรือทะเบียน */}
@@ -1450,6 +1668,96 @@ export default function CarStockPage() {
           </div>
         </section>
       </main>
+
+      {/* หน้าต่างรายละเอียดโปรโมชันแจกแก้วน้ำ + รูปของแจก */}
+      {showPromoModal && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setShowPromoModal(false)}
+        >
+          <div
+            className="bg-gradient-to-b from-purple-50 to-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl border border-purple-200 my-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-200 text-purple-950 border border-amber-300">
+                  {promo.sideLabel}
+                </span>
+                <h3 className="text-lg font-extrabold text-purple-950 mt-2">
+                  {promo.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPromoModal(false)}
+                className="px-2.5 py-1 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-900 text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* รูปแก้วน้ำที่ระลึก / แบนเนอร์โปรโมชัน */}
+            {promo.imageUrl && !promoImgBroken ? (
+              <div className="rounded-2xl overflow-hidden border-2 border-amber-300/80 bg-white shadow-xs">
+                <img
+                  src={promo.imageUrl}
+                  alt={promo.title}
+                  onError={() => setPromoImgBroken(true)}
+                  className="w-full max-h-72 object-contain bg-purple-950/5"
+                />
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-100 via-white to-amber-100 p-6 flex flex-col items-center justify-center text-center">
+                <span className="text-4xl mb-2" aria-hidden="true">
+                  🥤
+                </span>
+                <p className="text-sm font-extrabold text-purple-950">
+                  แก้วน้ำที่ระลึก {DEALER_INFO.brandName}
+                </p>
+                <p className="text-xs text-purple-800 mt-0.5">
+                  ของขวัญพิเศษสำหรับลูกค้าที่ออกรถกับทางร้าน
+                </p>
+              </div>
+            )}
+
+            <p className="text-sm text-slate-700 font-medium leading-relaxed">
+              {promo.description}
+            </p>
+
+            <ul className="space-y-2 text-sm text-slate-800 bg-white p-4 rounded-xl border border-purple-200/80">
+              {promo.perks.map((perk) => (
+                <li key={perk} className="flex items-start gap-2 font-medium">
+                  <span className="text-amber-500 font-extrabold">★</span>
+                  <span>{perk}</span>
+                </li>
+              ))}
+            </ul>
+
+            <p className="text-xs text-slate-500">
+              *ของแถมมีจำนวนจำกัด เงื่อนไขเป็นไปตามที่ทางร้านกำหนด
+            </p>
+
+            <div className="flex gap-2 pt-1">
+              <a
+                href={DEALER_INFO.lineUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 text-center py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition"
+              >
+                ทัก LINE รับสิทธิ์โปรแจกแก้วน้ำ
+              </a>
+              <button
+                type="button"
+                onClick={() => setShowPromoModal(false)}
+                className="px-4 py-2.5 rounded-xl border border-purple-300 text-purple-950 text-sm font-bold cursor-pointer"
+              >
+                ปิด
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* หน้าต่างรายละเอียดรถ + คำนวณค่างวดของรถคันนั้น (รวม VAT 7%) */}
       {selectedCar && (
