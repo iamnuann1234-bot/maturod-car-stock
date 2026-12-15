@@ -1046,24 +1046,47 @@ export default function CarStockPage() {
                     className="bg-white rounded-2xl border border-purple-200/80 overflow-hidden shadow-2xs hover:shadow-md transition flex flex-col justify-between"
                   >
                     <div>
-                      <div className="aspect-[16/10] bg-purple-950/5 border-b border-purple-100 flex items-center justify-center overflow-hidden relative">
+                      <div className="aspect-[16/10] bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 border-b border-purple-200 flex items-center justify-center overflow-hidden relative">
                         {car.car_code && (
-                          <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-lg bg-purple-950/85 text-amber-300 text-xs font-extrabold">
+                          <span className="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-lg bg-purple-950/90 text-amber-300 border border-amber-400/40 text-xs font-extrabold shadow-xs">
                             {car.car_code}
                           </span>
                         )}
+
                         {car.image_url ? (
-                          <img
-                            src={car.image_url}
-                            alt={`${car.brand} ${car.model}`}
-                            className="w-full h-full object-cover"
-                          />
+                          <>
+                            <img
+                              src={car.image_url}
+                              alt={`${car.brand} ${car.model}`}
+                              className="w-full h-full object-cover"
+                            />
+                            {!logoBroken && (
+                              <img
+                                src={DEALER_INFO.logoSrc}
+                                alt={DEALER_INFO.brandName}
+                                onError={() => setLogoBroken(true)}
+                                className="absolute top-2.5 right-2.5 z-10 w-10 h-10 rounded-xl object-contain bg-purple-950/90 border border-amber-300/60 p-1 shadow-md"
+                              />
+                            )}
+                          </>
                         ) : (
-                          <div className="text-center px-4">
-                            <p className="text-xs font-bold uppercase tracking-wider text-purple-700">
+                          <div className="flex flex-col items-center justify-center text-center px-4 py-3">
+                            {!logoBroken ? (
+                              <img
+                                src={DEALER_INFO.logoSrc}
+                                alt={DEALER_INFO.brandName}
+                                onError={() => setLogoBroken(true)}
+                                className="w-20 h-20 rounded-2xl object-contain bg-purple-950 border border-amber-300/50 p-1.5 shadow-md"
+                              />
+                            ) : (
+                              <div className="w-16 h-16 rounded-2xl bg-purple-900 text-amber-300 border border-amber-300/50 flex items-center justify-center font-extrabold text-lg">
+                                MC
+                              </div>
+                            )}
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 mt-2">
                               {DEALER_INFO.brandName}
                             </p>
-                            <p className="text-sm font-semibold text-slate-600 mt-1">
+                            <p className="text-xs font-semibold text-purple-100 mt-0.5 line-clamp-1">
                               {car.brand} {car.model} ({car.year})
                             </p>
                           </div>
@@ -1368,12 +1391,20 @@ export default function CarStockPage() {
             </div>
 
             {selectedCar.image_url && (
-              <div className="aspect-[16/10] rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
+              <div className="aspect-[16/10] rounded-xl overflow-hidden bg-slate-100 border border-slate-200 relative">
                 <img
                   src={selectedCar.image_url}
                   alt={`${selectedCar.brand} ${selectedCar.model}`}
                   className="w-full h-full object-cover"
                 />
+                {!logoBroken && (
+                  <img
+                    src={DEALER_INFO.logoSrc}
+                    alt={DEALER_INFO.brandName}
+                    onError={() => setLogoBroken(true)}
+                    className="absolute top-3 right-3 w-12 h-12 rounded-xl object-contain bg-purple-950/90 border border-amber-300/60 p-1 shadow-md"
+                  />
+                )}
               </div>
             )}
 
