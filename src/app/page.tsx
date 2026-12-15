@@ -21,7 +21,7 @@ interface Car {
   status: CarStatus;
   note?: string | null;
   image_url?: string | null;
-  images?: string[];
+  images?: string[] | string | null;
   created_at?: string;
 }
 
@@ -212,10 +212,74 @@ const INITIAL_CARS: Car[] = [
 ];
 
 function getCarImages(car: Car): string[] {
-  if (Array.isArray(car.images) && car.images.length > 0) {
-    return car.images.filter(Boolean);
+  let list: string[] = [];
+
+  if (Array.isArray(car.images)) {
+    list = car.images.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+  } else if (typeof car.images === 'string' && car.images.trim()) {
+    try {
+      const parsed = JSON.parse(car.images);
+      if (Array.isArray(parsed)) {
+        list = parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+      } else {
+        list = car.images.split(',').map((s) => s.trim()).filter(Boolean);
+      }
+    } catch {
+      list = car.images.split(',').map((s) => s.trim()).filter(Boolean);
+    }
   }
-  return car.image_url ? [car.image_url] : [];
+
+  if (car.image_url && car.image_url.trim()) {
+    if (!list.includes(car.image_url.trim())) {
+      list = [car.image_url.trim(), ...list];
+    }
+  }
+
+  return list;
+}
+
+function compressImageFile(file: File, maxDimension = 1200, quality = 0.78): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      if (typeof dataUrl !== 'string') {
+        reject(new Error('Invalid file data'));
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxDimension || height > maxDimension) {
+          if (width >= height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    };
+    reader.onerror = () => reject(new Error('File read error'));
+    reader.readAsDataURL(file);
+  });
 }
 
 function getDefaultVisitDate(): string {
@@ -317,6 +381,7 @@ export default function CarStockPage() {
   const [promo, setPromo] = useState<PromoConfig>(DEFAULT_PROMO);
   const [promoImgBroken, setPromoImgBroken] = useState(false);
   const [promoSavedNotice, setPromoSavedNotice] = useState(false);
+  const [storageWarning, setStorageWarning] = useState('');
   const [isLoaded, setIsLoaded] = useState(false);
 
   const [isAdmin, setIsAdmin] = useState(false);
@@ -379,6 +444,7 @@ export default function CarStockPage() {
   const [statusInput, setStatusInput] = useState<CarStatus>('available');
   const [noteInput, setNoteInput] = useState('');
   const [imageListInput, setImageListInput] = useState<string[]>([]);
+  const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState('');
 
   const [editingCarId, setEditingCarId] = useState<string | null>(null);
@@ -397,6 +463,7 @@ export default function CarStockPage() {
   const [editStatus, setEditStatus] = useState<CarStatus>('available');
   const [editNote, setEditNote] = useState('');
   const [editImages, setEditImages] = useState<string[]>([]);
+  const [editImageLoading, setEditImageLoading] = useState(false);
   const [editImageError, setEditImageError] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -441,8 +508,11 @@ export default function CarStockPage() {
     if (!isLoaded) return;
     try {
       window.localStorage.setItem(LOCAL_CARS_STORAGE_KEY, JSON.stringify(cars));
+      setStorageWarning('');
     } catch {
-      // ignore storage errors
+      setStorageWarning(
+        'พื้นที่เก็บข้อมูลในเบราว์เซอร์เต็ม แนะนำให้ลบคันที่ขายแล้วออกหรือลดจำนวนรูปต่อคัน'
+      );
     }
   }, [cars, isLoaded]);
 
@@ -675,45 +745,32 @@ export default function CarStockPage() {
     }
   }
 
-  function parseFilesToDataUrls(
+  async function processMultipleImageFiles(
     files: File[],
     onSuccess: (urls: string[]) => void,
-    onErrorMsg: (msg: string) => void
+    onErrorMsg: (msg: string) => void,
+    setLoading: (val: boolean) => void
   ) {
-    const validFiles: File[] = [];
-    const errors: string[] = [];
-
-    for (const file of files) {
-      if (!file.type.startsWith('image/')) {
-        errors.push(`"${file.name}" ไม่ใช่ไฟล์รูปภาพ`);
-        continue;
-      }
-      if (file.size > 1.5 * 1024 * 1024) {
-        errors.push(`"${file.name}" ขนาดเกิน 1.5 MB`);
-        continue;
-      }
-      validFiles.push(file);
+    const imageFiles = files.filter((f) => f.type.startsWith('image/'));
+    if (imageFiles.length === 0) {
+      onErrorMsg('กรุณาเลือกไฟล์รูปภาพ (JPG, PNG, WEBP)');
+      return;
     }
 
-    onErrorMsg(errors.join(' | '));
+    setLoading(true);
+    onErrorMsg('');
 
-    if (validFiles.length > 0) {
-      Promise.all(
-        validFiles.map(
-          (file) =>
-            new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () =>
-                typeof reader.result === 'string'
-                  ? resolve(reader.result)
-                  : reject(new Error('read error'));
-              reader.onerror = () => reject(new Error('read error'));
-              reader.readAsDataURL(file);
-            })
-        )
-      )
-        .then(onSuccess)
-        .catch(() => onErrorMsg('ไม่สามารถอ่านไฟล์รูปภาพบางไฟล์ได้'));
+    try {
+      const compressedList: string[] = [];
+      for (const file of imageFiles) {
+        const compressed = await compressImageFile(file, 1200, 0.78);
+        compressedList.push(compressed);
+      }
+      onSuccess(compressedList);
+    } catch {
+      onErrorMsg('ไม่สามารถประมวลผลไฟล์รูปภาพบางไฟล์ได้');
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -721,10 +778,11 @@ export default function CarStockPage() {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
 
-    parseFilesToDataUrls(
+    processMultipleImageFiles(
       files,
       (loaded) => setImageListInput((prev) => [...prev, ...loaded]),
-      setImageError
+      setImageError,
+      setImageLoading
     );
 
     if (fileInputRef.current) {
@@ -770,10 +828,11 @@ export default function CarStockPage() {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
 
-    parseFilesToDataUrls(
+    processMultipleImageFiles(
       files,
       (loaded) => setEditImages((prev) => [...prev, ...loaded]),
-      setEditImageError
+      setEditImageError,
+      setEditImageLoading
     );
 
     if (editFileInputRef.current) {
@@ -822,25 +881,14 @@ export default function CarStockPage() {
     setEditImageError('');
   }
 
-  function handlePromoImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handlePromoImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) return;
-    if (file.size > 2.5 * 1024 * 1024) {
-      alert('ขนาดไฟล์ใหญ่เกิน 2.5 MB กรุณาเลือกรูปที่ขนาดเล็กลง');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPromo((prev) => ({ ...prev, imageUrl: reader.result as string }));
-        setPromoImgBroken(false);
-        setPromoSavedNotice(true);
-        setTimeout(() => setPromoSavedNotice(false), 2500);
-      }
-    };
-    reader.readAsDataURL(file);
+    if (!file || !file.type.startsWith('image/')) return;
+    const compressed = await compressImageFile(file, 1000, 0.8);
+    setPromo((prev) => ({ ...prev, imageUrl: compressed }));
+    setPromoImgBroken(false);
+    setPromoSavedNotice(true);
+    setTimeout(() => setPromoSavedNotice(false), 2500);
   }
 
   function handleAddCar(e: React.FormEvent) {
@@ -1118,6 +1166,12 @@ export default function CarStockPage() {
               </button>
             </div>
 
+            {storageWarning && (
+              <div className="bg-rose-50 border border-rose-300 text-rose-800 px-4 py-3 rounded-2xl text-xs font-bold">
+                {storageWarning}
+              </div>
+            )}
+
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-white rounded-2xl border border-purple-200/80 p-4 shadow-2xs">
                 <p className="text-xs text-slate-500 font-medium">รถทั้งหมด</p>
@@ -1253,7 +1307,7 @@ export default function CarStockPage() {
                     เพิ่มรถเข้าสต๊อกใหม่ (ช่องข้อมูลรถทั้งหมด)
                   </h2>
                   <p className="text-xs text-slate-500">
-                    กรอกข้อมูลรถครบทุกช่องและแนบรูปได้หลายรูปในครั้งเดียว
+                    ย่อขนาดรูปอัตโนมัติให้คมชัดและอัปโหลดได้ทีละหลายรูป (20+ รูป)
                   </p>
                 </div>
                 <span className="text-xs text-slate-500">
@@ -1444,7 +1498,7 @@ export default function CarStockPage() {
 
                 <div className="space-y-2 sm:col-span-2 lg:col-span-3">
                   <label className="block text-xs font-bold text-slate-700">
-                    รูปภาพรถ (เลือกได้หลายรูป)
+                    รูปภาพรถ (เลือกได้หลายรูปพร้อมกัน)
                   </label>
                   <input
                     ref={fileInputRef}
@@ -1457,15 +1511,18 @@ export default function CarStockPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      disabled={imageLoading}
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-3.5 py-2.5 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-sm font-semibold cursor-pointer transition"
+                      className="px-3.5 py-2.5 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-sm font-semibold cursor-pointer transition disabled:opacity-50"
                     >
-                      เลือกรูปจากไฟล์ (เลือกได้หลายรูป)
+                      {imageLoading
+                        ? 'กำลังย่อและโหลดรูป...'
+                        : 'เลือกรูปจากไฟล์ (เลือกได้หลายรูป)'}
                     </button>
                     {imageListInput.length > 0 && (
                       <>
                         <span className="text-xs font-bold text-purple-900">
-                          เลือกแล้ว {imageListInput.length} รูป
+                          พร้อมบันทึก {imageListInput.length} รูป
                         </span>
                         <button
                           type="button"
@@ -1812,7 +1869,7 @@ export default function CarStockPage() {
                                     onClick={() => openCarDetail(car, currentImgIdx)}
                                     className="absolute bottom-2 right-2.5 z-10 px-2.5 py-0.5 rounded-md bg-black/70 hover:bg-purple-900 text-white text-[11px] font-bold cursor-pointer transition"
                                   >
-                                    {currentImgIdx + 1}/{carImages.length} รูป (ดูทั้งหมด)
+                                    {currentImgIdx + 1}/{carImages.length} รูป
                                   </button>
                                 </>
                               )}
@@ -1846,17 +1903,17 @@ export default function CarStockPage() {
                         </div>
 
                         {carImages.length > 1 && (
-                          <div className="px-2.5 py-2 bg-purple-950 flex items-center gap-1.5 overflow-x-auto">
-                            {carImages.map((imgSrc, idx) => (
+                          <div className="p-2 bg-purple-950 grid grid-cols-5 gap-1.5">
+                            {carImages.slice(0, 9).map((imgSrc, idx) => (
                               <button
                                 key={`${car.id}-thumb-${idx}`}
                                 type="button"
                                 onClick={() => handleSelectCardImage(car.id, idx)}
                                 aria-label={`เลือกรูปที่ ${idx + 1}`}
-                                className={`w-11 h-8 rounded-md overflow-hidden border shrink-0 transition cursor-pointer ${
+                                className={`aspect-[4/3] rounded-md overflow-hidden border transition cursor-pointer ${
                                   currentImgIdx === idx
                                     ? 'border-amber-300 ring-1 ring-amber-300'
-                                    : 'border-purple-700 opacity-65 hover:opacity-100'
+                                    : 'border-purple-700 opacity-75 hover:opacity-100'
                                 }`}
                               >
                                 <img
@@ -1866,13 +1923,23 @@ export default function CarStockPage() {
                                 />
                               </button>
                             ))}
-                            <button
-                              type="button"
-                              onClick={() => openCarDetail(car, currentImgIdx)}
-                              className="px-2 h-8 rounded-md bg-amber-300/90 hover:bg-amber-300 text-purple-950 text-[10px] font-extrabold shrink-0 cursor-pointer"
-                            >
-                              ทั้งหมด ({carImages.length})
-                            </button>
+                            {carImages.length > 9 ? (
+                              <button
+                                type="button"
+                                onClick={() => openCarDetail(car, currentImgIdx)}
+                                className="aspect-[4/3] rounded-md bg-amber-300 hover:bg-amber-200 text-purple-950 text-[10px] font-extrabold flex items-center justify-center cursor-pointer"
+                              >
+                                +{carImages.length - 9} รูป
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openCarDetail(car, currentImgIdx)}
+                                className="aspect-[4/3] rounded-md bg-purple-900 hover:bg-purple-800 text-amber-300 border border-purple-700 text-[10px] font-extrabold flex items-center justify-center cursor-pointer"
+                              >
+                                ทั้งหมด
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1933,7 +2000,7 @@ export default function CarStockPage() {
                           onClick={() => openCarDetail(car, currentImgIdx)}
                           className="flex-1 py-2 px-3 rounded-xl border border-purple-300 text-purple-950 hover:bg-purple-50 text-xs font-bold transition cursor-pointer"
                         >
-                          รายละเอียด / คำนวณผ่อน
+                          รายละเอียด / ดูรูป ({carImages.length})
                         </button>
                         <button
                           type="button"
@@ -1969,7 +2036,7 @@ export default function CarStockPage() {
                             onClick={() => handleStartEditCar(car)}
                             className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-purple-950 border border-amber-300 text-xs font-bold cursor-pointer"
                           >
-                            แก้ไข
+                            แก้ไข ({carImages.length} รูป)
                           </button>
                           <button
                             type="button"
@@ -2249,7 +2316,7 @@ export default function CarStockPage() {
                   แก้ไขข้อมูลรถในสต๊อก (ช่องข้อมูลรถทั้งหมด)
                 </h3>
                 <p className="text-xs text-slate-500">
-                  อัปเดตรายละเอียด ราคา สถานะ และรูปภาพของรถคันนี้
+                  อัปเดตรายละเอียด ราคา สถานะ และรูปภาพหลายรูปของรถคันนี้
                 </p>
               </div>
               <button
@@ -2443,10 +2510,11 @@ export default function CarStockPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    disabled={editImageLoading}
                     onClick={() => editFileInputRef.current?.click()}
-                    className="px-3.5 py-2 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-xs font-bold cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-xs font-bold cursor-pointer disabled:opacity-50"
                   >
-                    + เพิ่มรูปเพิ่ม
+                    {editImageLoading ? 'กำลังโหลดรูป...' : '+ เพิ่มรูปเพิ่ม (เลือกได้หลายรูป)'}
                   </button>
                   {editImages.length > 0 && (
                     <button
@@ -2460,7 +2528,7 @@ export default function CarStockPage() {
                 </div>
 
                 {editImages.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2 pt-1 max-h-48 overflow-y-auto">
                     {editImages.map((src, idx) => (
                       <div
                         key={`${idx}-${src.slice(0, 24)}`}
@@ -2516,7 +2584,7 @@ export default function CarStockPage() {
                 type="submit"
                 className="px-5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold cursor-pointer"
               >
-                บันทึกการแก้ไข
+                บันทึกการแก้ไข ({editImages.length} รูป)
               </button>
             </div>
           </form>
