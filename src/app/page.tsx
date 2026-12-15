@@ -309,10 +309,18 @@ export default function CarStockPage() {
     }
   }, [selectedCar]);
 
+  // รถที่เปิดให้แสดงบนหน้าหลัก (ซ่อนคันที่ขายแล้วสำหรับลูกค้าทั่วไป)
+  const visibleBaseCars = useMemo(() => {
+    if (isAdmin) return cars;
+    return cars.filter((car) => car.status !== 'sold');
+  }, [cars, isAdmin]);
+
   const brands = useMemo(() => {
-    const unique = Array.from(new Set(cars.map((c) => c.brand).filter(Boolean)));
+    const unique = Array.from(
+      new Set(visibleBaseCars.map((c) => c.brand).filter(Boolean))
+    );
     return unique.sort((a, b) => a.localeCompare(b));
-  }, [cars]);
+  }, [visibleBaseCars]);
 
   const summary = useMemo(() => {
     return {
@@ -345,7 +353,7 @@ export default function CarStockPage() {
 
   const filteredCars = useMemo(() => {
     const q = appliedCodeOrPlate.trim().toLowerCase();
-    return cars.filter((car) => {
+    return visibleBaseCars.filter((car) => {
       const matchBody =
         appliedBodyType === 'all' ? true : car.body_type === appliedBodyType;
       const matchStatus =
@@ -391,7 +399,7 @@ export default function CarStockPage() {
       );
     });
   }, [
-    cars,
+    visibleBaseCars,
     appliedBodyType,
     appliedBudget,
     appliedInstallment,
@@ -435,6 +443,10 @@ export default function CarStockPage() {
   function handleToggleAdminButton() {
     if (isAdmin) {
       setIsAdmin(false);
+      if (appliedStatus === 'sold') {
+        setAppliedStatus('all');
+        setDraftStatus('all');
+      }
       try {
         window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
       } catch {
@@ -616,7 +628,7 @@ export default function CarStockPage() {
                 </p>
                 {isAdmin ? (
                   <span className="text-xs bg-emerald-100 text-emerald-800 border border-emerald-300 px-2.5 py-0.5 rounded-full font-semibold">
-                    โหมดจัดการสต๊อก (ปลดล็อกแล้ว)
+                    โหมดจัดการสต๊อก (แสดงครบทุกสถานะ)
                   </span>
                 ) : (
                   <span className="text-xs bg-purple-100 text-purple-800 border border-purple-300 px-2.5 py-0.5 rounded-full font-semibold">
@@ -687,7 +699,9 @@ export default function CarStockPage() {
                 </p>
               </div>
               <div className="bg-white rounded-2xl border border-rose-200 p-4 shadow-2xs">
-                <p className="text-xs text-rose-700 font-medium">ขายแล้ว</p>
+                <p className="text-xs text-rose-700 font-medium">
+                  ขายแล้ว (ซ่อนจากหน้าหลัก)
+                </p>
                 <p className="text-2xl font-extrabold text-rose-700 mt-1">
                   {summary.sold} คัน
                 </p>
@@ -784,7 +798,7 @@ export default function CarStockPage() {
                 >
                   <option value="available">พร้อมขาย</option>
                   <option value="reserved">จองแล้ว</option>
-                  <option value="sold">ขายแล้ว</option>
+                  <option value="sold">ขายแล้ว (ซ่อนจากหน้าหลัก)</option>
                 </select>
                 <input
                   type="text"
@@ -959,7 +973,7 @@ export default function CarStockPage() {
                   <option value="all">ทุกสถานะ</option>
                   <option value="available">พร้อมขาย</option>
                   <option value="reserved">จองแล้ว</option>
-                  <option value="sold">ขายแล้ว</option>
+                  {isAdmin && <option value="sold">ขายแล้ว</option>}
                 </select>
               </div>
             )}
@@ -1018,7 +1032,7 @@ export default function CarStockPage() {
                 onClick={handleResetAllFilters}
                 className="text-purple-800 font-bold hover:underline cursor-pointer"
               >
-                แสดงรถทั้งหมด ({cars.length} คัน)
+                แสดงรถทั้งหมด ({visibleBaseCars.length} คัน)
               </button>
             </div>
           )}
@@ -1043,7 +1057,11 @@ export default function CarStockPage() {
                 return (
                   <article
                     key={car.id}
-                    className="bg-white rounded-2xl border border-purple-200/80 overflow-hidden shadow-2xs hover:shadow-md transition flex flex-col justify-between"
+                    className={`bg-white rounded-2xl border overflow-hidden shadow-2xs hover:shadow-md transition flex flex-col justify-between ${
+                      car.status === 'sold'
+                        ? 'border-rose-300 opacity-85'
+                        : 'border-purple-200/80'
+                    }`}
                   >
                     <div>
                       <div className="aspect-[16/10] bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 border-b border-purple-200 flex items-center justify-center overflow-hidden relative">
@@ -1176,7 +1194,9 @@ export default function CarStockPage() {
                           >
                             <option value="available">พร้อมขาย</option>
                             <option value="reserved">จองแล้ว</option>
-                            <option value="sold">ขายแล้ว</option>
+                            <option value="sold">
+                              ขายแล้ว (ซ่อนจากหน้าหลัก)
+                            </option>
                           </select>
                           <button
                             type="button"
@@ -1194,424 +1214,3 @@ export default function CarStockPage() {
             </div>
           )}
         </section>
-
-        {/* กล่องคำนวณค่างวดเบื้องต้นบนหน้าเว็บ (รวม VAT 7%) */}
-        <section className="bg-white rounded-3xl border border-purple-200 p-6 sm:p-8 shadow-xs space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-100 pb-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-purple-800">
-                INSTALLMENT CALCULATOR • รวม VAT 7%
-              </p>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-950 mt-0.5">
-                คำนวณค่างวดเบื้องต้น (รวม VAT 7%)
-              </h2>
-            </div>
-            <span className="text-xs text-slate-500">
-              *คำนวณรวม VAT 7% แล้ว เงื่อนไขจริงขึ้นอยู่กับไฟแนนซ์และเครดิตผู้เช่าซื้อ
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-center">
-            <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  ราคารถ (บาท)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step={1000}
-                  value={calcPrice}
-                  onChange={(e) => setCalcPrice(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  เงินดาวน์ (บาท) — ใส่ 0 หากฟรีดาวน์
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step={1000}
-                  value={calcDown}
-                  onChange={(e) => setCalcDown(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  ระยะเวลาผ่อน (งวด)
-                </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {TERM_MONTH_OPTIONS.map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setCalcMonths(m)}
-                      className={`py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                        calcMonths === m
-                          ? 'bg-purple-900 text-white border-purple-900'
-                          : 'bg-purple-50 text-purple-950 border-purple-200 hover:bg-purple-100'
-                      }`}
-                    >
-                      {m} งวด
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  อัตราดอกเบี้ยโดยประมาณ (%/ปี)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={20}
-                  step={0.1}
-                  value={calcInterest}
-                  onChange={(e) => setCalcInterest(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
-                />
-              </div>
-            </div>
-
-            <div className="bg-purple-50 border border-purple-200 rounded-2xl p-5 space-y-2.5">
-              <div className="flex justify-between text-xs text-slate-600">
-                <span>ยอดจัดไฟแนนซ์:</span>
-                <span className="font-bold text-slate-900">
-                  {standaloneFinanceResult.loanAmount.toLocaleString()} บาท
-                </span>
-              </div>
-              <div className="flex justify-between text-xs text-slate-600">
-                <span>ระยะเวลาผ่อน:</span>
-                <span className="font-bold text-slate-900">
-                  {calcMonths} งวด ({calcMonths / 12} ปี)
-                </span>
-              </div>
-              <div className="flex justify-between text-xs text-slate-600">
-                <span>ค่างวดก่อน VAT:</span>
-                <span className="font-semibold text-slate-700">
-                  {standaloneFinanceResult.monthlyBeforeVat.toLocaleString()}{' '}
-                  บาท/เดือน
-                </span>
-              </div>
-              <div className="pt-2 border-t border-purple-200">
-                <p className="text-xs font-bold text-purple-900">
-                  ค่างวดโดยประมาณ (รวม VAT 7%)
-                </p>
-                <p className="text-3xl font-extrabold text-purple-950 mt-0.5">
-                  {standaloneFinanceResult.monthly.toLocaleString()}{' '}
-                  <span className="text-sm font-bold text-slate-700">
-                    บาท/เดือน
-                  </span>
-                </p>
-              </div>
-              <a
-                href={DEALER_INFO.lineUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block w-full text-center py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
-              >
-                ปรึกษาจัดไฟแนนซ์ทาง LINE
-              </a>
-            </div>
-          </div>
-        </section>
-
-        {/* กล่องการันตีคุณภาพด้านล่างสุดของหน้า */}
-        <section className="bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white rounded-3xl p-6 sm:p-8 shadow-md border border-purple-800 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-800/80 pb-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-                {DEALER_INFO.brandName} GUARANTEE
-              </p>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5">
-                มาตรฐานการรับประกันจาก {DEALER_INFO.shopName}
-              </h2>
-            </div>
-            <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/40 text-amber-200 text-xs font-bold">
-              ✓ ตรวจสอบคุณภาพก่อนส่งมอบทุกคัน
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {GUARANTEE_ITEMS.map((item) => (
-              <div
-                key={item.title}
-                className="bg-white/10 backdrop-blur-xs border border-purple-700/80 rounded-2xl p-4 space-y-1.5"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-xl" aria-hidden="true">
-                    {item.icon}
-                  </span>
-                  <h3 className="text-base font-extrabold text-amber-300">
-                    {item.title}
-                  </h3>
-                </div>
-                <p className="text-sm text-purple-100 leading-relaxed">
-                  {item.description}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-      </main>
-
-      {/* หน้าต่างรายละเอียดรถ + คำนวณค่างวดของรถคันนั้น (รวม VAT 7%) */}
-      {selectedCar && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4 overflow-y-auto"
-          onClick={() => setSelectedCar(null)}
-        >
-          <div
-            className="bg-white rounded-2xl max-w-xl w-full p-6 space-y-4 shadow-xl my-8"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold text-purple-800">
-                  {selectedCar.car_code ? `${selectedCar.car_code} • ` : ''}
-                  {selectedCar.brand} • ปี {selectedCar.year}
-                </p>
-                <h3 className="text-xl font-extrabold text-slate-950">
-                  {selectedCar.model}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedCar(null)}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            {selectedCar.image_url && (
-              <div className="aspect-[16/10] rounded-xl overflow-hidden bg-slate-100 border border-slate-200 relative">
-                <img
-                  src={selectedCar.image_url}
-                  alt={`${selectedCar.brand} ${selectedCar.model}`}
-                  className="w-full h-full object-cover"
-                />
-                {!logoBroken && (
-                  <img
-                    src={DEALER_INFO.logoSrc}
-                    alt={DEALER_INFO.brandName}
-                    onError={() => setLogoBroken(true)}
-                    className="absolute top-3 right-3 w-12 h-12 rounded-xl object-contain bg-purple-950/90 border border-amber-300/60 p-1 shadow-md"
-                  />
-                )}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-2 text-sm text-slate-700 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-              <p>
-                <strong>ราคา:</strong>{' '}
-                {selectedCar.price
-                  ? `${selectedCar.price.toLocaleString()} บาท`
-                  : 'สอบถามราคา'}
-              </p>
-              <p>
-                <strong>สี:</strong> {selectedCar.color}
-              </p>
-              <p>
-                <strong>เลขไมล์:</strong> {selectedCar.mileage.toLocaleString()}{' '}
-                กม.
-              </p>
-              <p>
-                <strong>เกียร์:</strong> {selectedCar.transmission}
-              </p>
-              <p>
-                <strong>เชื้อเพลิง:</strong> {selectedCar.fuel}
-              </p>
-              <p>
-                <strong>ทะเบียน:</strong> {selectedCar.plate}
-              </p>
-              {selectedCar.body_type && (
-                <p className="col-span-2">
-                  <strong>ประเภทรถ:</strong> {selectedCar.body_type}
-                </p>
-              )}
-              {selectedCar.note && (
-                <p className="col-span-2">
-                  <strong>รายละเอียดเพิ่มเติม:</strong> {selectedCar.note}
-                </p>
-              )}
-            </div>
-
-            {selectedCar.price > 0 && (
-              <div className="bg-purple-50/80 border border-purple-200 rounded-2xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-extrabold text-purple-950">
-                    คำนวณค่างวดเบื้องต้น (รวม VAT 7%)
-                  </h4>
-                  <span className="text-xs text-purple-800 font-semibold">
-                    ราคารถ {selectedCar.price.toLocaleString()} บาท
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      เงินดาวน์ (บาท)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={selectedCar.price}
-                      step={1000}
-                      value={modalDownPayment}
-                      onChange={(e) => setModalDownPayment(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      ดอกเบี้ยโดยประมาณ (%/ปี)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={20}
-                      step={0.1}
-                      value={modalInterest}
-                      onChange={(e) => setModalInterest(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    เลือกจำนวนงวดผ่อน
-                  </label>
-                  <div className="grid grid-cols-4 gap-2">
-                    {TERM_MONTH_OPTIONS.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setModalMonths(m)}
-                        className={`py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                          modalMonths === m
-                            ? 'bg-purple-900 text-white border-purple-900'
-                            : 'bg-white text-purple-950 border-purple-200 hover:bg-purple-100'
-                        }`}
-                      >
-                        {m} งวด
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-purple-200">
-                  <div className="text-xs text-slate-600 space-y-0.5">
-                    <p>
-                      ยอดจัด:{' '}
-                      <strong className="text-slate-900">
-                        {modalFinanceResult.loanAmount.toLocaleString()} บาท
-                      </strong>
-                    </p>
-                    <p>
-                      ก่อน VAT:{' '}
-                      <span>
-                        {modalFinanceResult.monthlyBeforeVat.toLocaleString()}{' '}
-                        บาท/เดือน
-                      </span>
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-xs text-purple-900 font-bold block">
-                      ผ่อนประมาณ (รวม VAT 7%)
-                    </span>
-                    <span className="text-xl font-extrabold text-purple-950">
-                      {modalFinanceResult.monthly.toLocaleString()} บาท/เดือน
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() =>
-                  handleCopyInquiry(selectedCar, {
-                    downPayment: Number(modalDownPayment) || 0,
-                    months: modalMonths,
-                    monthly: modalFinanceResult.monthly,
-                  })
-                }
-                className="flex-1 py-2.5 px-4 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold cursor-pointer"
-              >
-                {copiedId === selectedCar.id
-                  ? 'คัดลอกข้อความพร้อมยอดผ่อนแล้ว!'
-                  : 'ก๊อปข้อความทักแชต (แนบยอดผ่อน)'}
-              </button>
-              <a
-                href={DEALER_INFO.lineUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold"
-              >
-                เปิด LINE
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showPasscodeModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-          onClick={() => setShowPasscodeModal(false)}
-        >
-          <form
-            onSubmit={handleUnlockSubmit}
-            className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-lg font-extrabold text-slate-950">
-              ปลดล็อกโหมดจัดการสต๊อก
-            </h3>
-            <p className="text-xs text-slate-600">
-              กรอกรหัสผ่านสำหรับจัดการรายการรถของ {DEALER_INFO.shopName}
-            </p>
-            <input
-              type="password"
-              autoFocus
-              placeholder="กรอกรหัสผ่าน"
-              value={passcodeInput}
-              onChange={(e) => setPasscodeInput(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-            />
-            {passcodeError && (
-              <p className="text-xs text-rose-600 font-semibold">
-                {passcodeError}
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowPasscodeModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold cursor-pointer"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold cursor-pointer"
-              >
-                ยืนยัน
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
-  );
-}
