@@ -2330,7 +2330,9 @@ export default function CarStockPage() {
             </p>
             <p className="text-purple-300/80">{DEALER_INFO.location}</p>
             <p className="text-amber-300/95 font-semibold">
-              ติดต่อสอบถาม: {DEALER_INFO.phones[0].display} ({DEALER_INFO.phones[0].name}) | {DEALER_INFO.phones[1].display} ({DEALER_INFO.phones[1].name})
+              ติดต่อสอบถาม: {DEALER_INFO.phones[0].display} (
+              {DEALER_INFO.phones[0].name}) | {DEALER_INFO.phones[1].display} (
+              {DEALER_INFO.phones[1].name})
             </p>
           </div>
 
@@ -3066,74 +3068,6 @@ export default function CarStockPage() {
               </div>
 
               <div className="lg:col-span-5 space-y-4">
-                <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 shadow-xs space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-extrabold text-purple-950">
-                      รายละเอียดรถทั้งหมด
-                    </h3>
-                    <span className="text-xs font-bold text-purple-800">
-                      {selectedCarImages.length} รูป
-                    </span>
-                  </div>
-
-                  <div className="bg-white rounded-xl border border-purple-100 p-3 space-y-2 text-xs text-slate-700">
-                    <div className="flex items-baseline justify-between gap-2 border-b border-slate-100 pb-2">
-                      <div>
-                        <p className="font-bold text-purple-800">
-                          {selectedCar.car_code
-                            ? `[${selectedCar.car_code}] `
-                            : ''}
-                          {selectedCar.brand} - ปี {selectedCar.year}
-                        </p>
-                        <p className="text-sm font-extrabold text-slate-950">
-                          {selectedCar.model}
-                        </p>
-                      </div>
-                      <p className="text-base font-extrabold text-purple-950 shrink-0">
-                        {selectedCar.price
-                          ? `${selectedCar.price.toLocaleString()} บาท`
-                          : 'สอบถามราคา'}
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <p>
-                        <strong>ประเภท:</strong> {selectedCar.body_type || '-'}
-                      </p>
-                      <p>
-                        <strong>ผ่อน/เดือน:</strong>{' '}
-                        {selectedCar.monthly_installment
-                          ? `${selectedCar.monthly_installment.toLocaleString()} บาท`
-                          : 'คำนวณด้านซ้าย'}
-                      </p>
-                      <p>
-                        <strong>สี:</strong> {selectedCar.color}
-                      </p>
-                      <p>
-                        <strong>เลขไมล์:</strong>{' '}
-                        {selectedCar.mileage.toLocaleString()} กม.
-                      </p>
-                      <p>
-                        <strong>เกียร์:</strong> {selectedCar.transmission}
-                      </p>
-                      <p>
-                        <strong>เชื้อเพลิง:</strong> {selectedCar.fuel}
-                      </p>
-                      <p className="col-span-2">
-                        <strong>ทะเบียน:</strong> {selectedCar.plate}
-                      </p>
-                      {selectedCar.note && (
-                        <div className="col-span-2 pt-1.5 border-t border-slate-100 space-y-1">
-                          <strong className="block">หมายเหตุ:</strong>
-                          <p className="whitespace-pre-line leading-relaxed text-slate-800">
-                            {selectedCar.note}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
                 <form
                   onSubmit={handleConfirmBooking}
                   className="bg-white rounded-2xl border-2 border-amber-300 p-5 shadow-md space-y-3.5"
