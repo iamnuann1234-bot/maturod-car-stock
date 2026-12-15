@@ -58,6 +58,7 @@ const DEALER_INFO = {
     },
   ],
   lineUrl: 'https://line.me/R/ti/p/%40vti8706t',
+  facebookUrl: 'https://www.facebook.com/maturodcar',
   logoSrc: '/logo-maturod.png',
 };
 
@@ -735,15 +736,18 @@ export default function CarStockPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {DEALER_INFO.phones.map((phone) => (
-              <a
-                key={phone.href}
-                href={phone.href}
-                className="px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 text-xs sm:text-sm font-extrabold transition shadow-xs whitespace-nowrap"
-              >
-                โทร {phone.display} ({phone.name})
-              </a>
-            ))}
+            <div className="px-3.5 py-2 rounded-xl bg-amber-400 text-purple-950 text-xs sm:text-sm font-extrabold shadow-xs flex flex-col justify-center leading-tight">
+              {DEALER_INFO.phones.map((phone) => (
+                <a
+                  key={phone.href}
+                  href={phone.href}
+                  className="hover:underline py-0.5 whitespace-nowrap"
+                >
+                  โทร {phone.display} ({phone.name})
+                </a>
+              ))}
+            </div>
+
             <a
               href={DEALER_INFO.lineUrl}
               target="_blank"
@@ -751,6 +755,15 @@ export default function CarStockPage() {
               className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs sm:text-sm font-extrabold transition shadow-xs whitespace-nowrap"
             >
               ทัก LINE ร้าน
+            </a>
+
+            <a
+              href={DEALER_INFO.facebookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-extrabold transition shadow-xs whitespace-nowrap"
+            >
+              เพจ Facebook
             </a>
           </div>
         </div>
