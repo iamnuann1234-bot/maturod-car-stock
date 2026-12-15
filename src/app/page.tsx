@@ -45,8 +45,18 @@ const DEALER_INFO = {
   location:
     'ศูนย์รถยนต์ศรีเมืองรัชดา 620 แขวงบุคคโล เขตธนบุรี กรุงเทพมหานคร 10600',
   openHours: 'เปิดบริการทุกวัน 09:00 - 18:00 น.',
-  phoneDisplay: '082-853-3440',
-  phoneHref: 'tel:0828533440',
+  phones: [
+    {
+      name: 'แบงค์',
+      display: '082-853-3440',
+      href: 'tel:0828533440',
+    },
+    {
+      name: 'กอล์ฟ',
+      display: '094-226-4455',
+      href: 'tel:0942264455',
+    },
+  ],
   lineUrl: 'https://line.me/R/ti/p/%40vti8706t',
   logoSrc: '/logo-maturod.png',
 };
@@ -725,12 +735,15 @@ export default function CarStockPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <a
-              href={DEALER_INFO.phoneHref}
-              className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 text-xs sm:text-sm font-extrabold transition shadow-xs whitespace-nowrap"
-            >
-              โทร {DEALER_INFO.phoneDisplay}
-            </a>
+            {DEALER_INFO.phones.map((phone) => (
+              <a
+                key={phone.href}
+                href={phone.href}
+                className="px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 text-xs sm:text-sm font-extrabold transition shadow-xs whitespace-nowrap"
+              >
+                โทร {phone.display} ({phone.name})
+              </a>
+            ))}
             <a
               href={DEALER_INFO.lineUrl}
               target="_blank"
@@ -1631,14 +1644,16 @@ export default function CarStockPage() {
         </section>
       </main>
 
-      {/* ส่วนท้ายเว็บ (Footer) พร้อมปุ่มจัดการสต๊อกที่มุมขวาล่างสุด */}
       <footer className="bg-purple-950 text-purple-200 border-t border-purple-900 mt-8">
         <div className="max-w-6xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-          <div className="text-center sm:text-left">
+          <div className="text-center sm:text-left space-y-0.5">
             <p className="font-bold text-white">
-             2026 {DEALER_INFO.shopName} ({DEALER_INFO.brandName})
+              2026 {DEALER_INFO.shopName} ({DEALER_INFO.brandName})
             </p>
-            <p className="text-purple-300/80 mt-0.5">{DEALER_INFO.location}</p>
+            <p className="text-purple-300/80">{DEALER_INFO.location}</p>
+            <p className="text-amber-300/95 font-semibold">
+              ติดต่อสอบถาม: {DEALER_INFO.phones[0].display} ({DEALER_INFO.phones[0].name}) | {DEALER_INFO.phones[1].display} ({DEALER_INFO.phones[1].name})
+            </p>
           </div>
 
           <button
