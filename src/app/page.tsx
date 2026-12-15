@@ -34,6 +34,7 @@ const DEALER_INFO = {
   shopName: 'มธุรส รถมือสอง',
   location:
     'ศูนย์รถยนต์ศรีเมืองรัชดา 620 แขวงบุคคโล เขตธนบุรี กรุงเทพมหานคร 10600',
+  openHours: 'เปิดบริการทุกวัน 09:00 - 18:00 น.',
   phoneDisplay: '082-853-3440',
   phoneHref: 'tel:0828533440',
   lineUrl: 'https://line.me/R/ti/p/%40vti8706t',
@@ -270,6 +271,8 @@ export default function CarStockPage() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const resultsSectionRef = useRef<HTMLElement | null>(null);
+  const calculatorSectionRef = useRef<HTMLElement | null>(null);
+  const guaranteeSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     try {
@@ -605,73 +608,134 @@ export default function CarStockPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-purple-50 via-white to-purple-50/40 text-slate-900">
-      <header className="border-b border-purple-200/80 bg-white/95 backdrop-blur sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="flex items-center gap-3.5">
+      {/* แถบประกาศโปรโมชันและเวลาเปิดทำการด้านบนสุด */}
+      <div className="bg-purple-950 text-purple-100 border-b border-amber-400/30">
+        <div className="max-w-6xl mx-auto px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <p className="font-semibold text-amber-300">
+            ✨ ออกรถง่าย ฟรีดาวน์ตามเงื่อนไข • จัดไฟแนนซ์ได้ทุกอาชีพ • ส่งรถทั่วไทย
+          </p>
+          <p className="text-purple-200 font-medium hidden sm:block">
+            🕒 {DEALER_INFO.openHours} • มีรถในสต๊อก {visibleBaseCars.length} คัน
+          </p>
+        </div>
+      </div>
+
+      {/* ส่วนหัวหลักโทนม่วง-ทอง */}
+      <header className="bg-gradient-to-r from-purple-950 via-purple-900 to-purple-950 text-white border-b-2 border-amber-400 shadow-md sticky top-0 z-20">
+        <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0">
             {!logoBroken ? (
               <img
                 src={DEALER_INFO.logoSrc}
                 alt={`${DEALER_INFO.brandName} - ${DEALER_INFO.shopName}`}
                 onError={() => setLogoBroken(true)}
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-contain bg-purple-950 border border-purple-300 p-1.5 shadow-sm shrink-0"
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-contain bg-purple-950 border-2 border-amber-400/70 p-1.5 shadow-md shrink-0"
               />
             ) : (
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-purple-900 text-amber-300 border border-purple-700 flex items-center justify-center font-extrabold text-xl shrink-0">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-purple-900 text-amber-300 border-2 border-amber-400/70 flex items-center justify-center font-extrabold text-xl shrink-0">
                 MC
               </div>
             )}
 
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs font-extrabold uppercase tracking-wider text-purple-800">
+                <p className="text-xs font-extrabold uppercase tracking-widest text-amber-300">
                   {DEALER_INFO.brandName}
                 </p>
                 {isAdmin ? (
-                  <span className="text-xs bg-emerald-100 text-emerald-800 border border-emerald-300 px-2.5 py-0.5 rounded-full font-semibold">
+                  <span className="text-[11px] bg-emerald-400/20 text-emerald-200 border border-emerald-300/50 px-2.5 py-0.5 rounded-full font-bold">
                     โหมดจัดการสต๊อก (แสดงครบทุกสถานะ)
                   </span>
                 ) : (
-                  <span className="text-xs bg-purple-100 text-purple-800 border border-purple-300 px-2.5 py-0.5 rounded-full font-semibold">
-                    รถพร้อมขายอัปเดตสดใหม่
+                  <span className="text-[11px] bg-amber-400/15 text-amber-200 border border-amber-300/40 px-2.5 py-0.5 rounded-full font-bold">
+                    ✓ รถคัดเกรดพร้อมขายอัปเดตสดใหม่
                   </span>
                 )}
               </div>
 
-              <h1 className="text-2xl md:text-3xl font-extrabold text-slate-950">
+              <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">
                 {DEALER_INFO.shopName}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-700 font-medium">
-                {DEALER_INFO.location} • โทร {DEALER_INFO.phoneDisplay}
+              <p className="text-xs text-purple-200 font-medium truncate sm:whitespace-normal">
+                📍 {DEALER_INFO.location}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          {/* กลุ่มปุ่มติดต่อและจัดการสต๊อก (จัดเรียงไม่ซ้อน) */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <a
               href={DEALER_INFO.phoneHref}
-              className="px-4 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-semibold transition"
+              className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 text-xs sm:text-sm font-extrabold transition shadow-xs whitespace-nowrap"
             >
-              โทร {DEALER_INFO.phoneDisplay}
+              📞 โทร {DEALER_INFO.phoneDisplay}
             </a>
             <a
               href={DEALER_INFO.lineUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition"
+              className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs sm:text-sm font-extrabold transition shadow-xs whitespace-nowrap"
             >
-              ทัก LINE ร้าน
+              💬 ทัก LINE ร้าน
             </a>
             <button
               type="button"
               onClick={handleToggleAdminButton}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold border transition cursor-pointer ${
+              className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer whitespace-nowrap ${
                 isAdmin
-                  ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border-amber-300'
-                  : 'bg-purple-50 hover:bg-purple-100 text-purple-900 border-purple-300'
+                  ? 'bg-amber-200 hover:bg-amber-100 text-purple-950 border-amber-300'
+                  : 'bg-white/10 hover:bg-white/20 text-purple-100 border-purple-400/40'
               }`}
             >
-              {isAdmin ? 'ล็อกสิทธิ์แก้ไข' : 'ปลดล็อกจัดการสต๊อก'}
+              {isAdmin ? '🔒 ล็อกสิทธิ์แก้ไข' : '🔑 จัดการสต๊อก'}
             </button>
+          </div>
+        </div>
+
+        {/* แถบจุดเด่น & เมนูลัดด้านล่างส่วนหัว */}
+        <div className="bg-purple-900/90 border-t border-purple-800/80">
+          <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-purple-100 font-medium">
+              <span>🛡️ การันตีไม่มีชนหนัก-จมน้ำ</span>
+              <span className="hidden md:inline">⏱️ เลขไมล์แท้ ตรวจสอบได้</span>
+              <span className="hidden lg:inline">🤝 ไฟแนนซ์อนุมัติไว ดันทุกเคส</span>
+            </div>
+
+            <nav className="flex items-center gap-3 font-bold text-amber-300">
+              <button
+                type="button"
+                onClick={() =>
+                  resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
+                }
+                className="hover:text-amber-200 cursor-pointer"
+              >
+                รถในสต๊อก ({visibleBaseCars.length})
+              </button>
+              <span className="text-purple-500">|</span>
+              <button
+                type="button"
+                onClick={() =>
+                  calculatorSectionRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                  })
+                }
+                className="hover:text-amber-200 cursor-pointer"
+              >
+                คำนวณค่างวด
+              </button>
+              <span className="text-purple-500">|</span>
+              <button
+                type="button"
+                onClick={() =>
+                  guaranteeSectionRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                  })
+                }
+                className="hover:text-amber-200 cursor-pointer"
+              >
+                การันตีคุณภาพ
+              </button>
+            </nav>
           </div>
         </div>
       </header>
@@ -1216,7 +1280,10 @@ export default function CarStockPage() {
         </section>
 
         {/* กล่องคำนวณค่างวดเบื้องต้นบนหน้าเว็บ (รวม VAT 7%) */}
-        <section className="bg-white rounded-3xl border border-purple-200 p-6 sm:p-8 shadow-xs space-y-5">
+        <section
+          ref={calculatorSectionRef}
+          className="bg-white rounded-3xl border border-purple-200 p-6 sm:p-8 shadow-xs space-y-5"
+        >
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-100 pb-4">
             <div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-purple-800">
@@ -1343,7 +1410,10 @@ export default function CarStockPage() {
         </section>
 
         {/* กล่องการันตีคุณภาพด้านล่างสุดของหน้า */}
-        <section className="bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white rounded-3xl p-6 sm:p-8 shadow-md border border-purple-800 space-y-5">
+        <section
+          ref={guaranteeSectionRef}
+          className="bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white rounded-3xl p-6 sm:p-8 shadow-md border border-purple-800 space-y-5"
+        >
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-800/80 pb-4">
             <div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
