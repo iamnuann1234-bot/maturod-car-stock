@@ -329,7 +329,26 @@ export default function CarStockPage() {
   const [imageListInput, setImageListInput] = useState<string[]>([]);
   const [imageError, setImageError] = useState('');
 
+  const [editingCarId, setEditingCarId] = useState<string | null>(null);
+  const [editCarCode, setEditCarCode] = useState('');
+  const [editBodyType, setEditBodyType] = useState(BODY_TYPES[0]);
+  const [editBrand, setEditBrand] = useState('');
+  const [editModel, setEditModel] = useState('');
+  const [editYear, setEditYear] = useState('2023');
+  const [editColor, setEditColor] = useState('');
+  const [editMileage, setEditMileage] = useState('');
+  const [editPrice, setEditPrice] = useState('');
+  const [editInstallment, setEditInstallment] = useState('');
+  const [editTransmission, setEditTransmission] = useState('เกียร์ออโต้');
+  const [editFuel, setEditFuel] = useState('เบนซิน');
+  const [editPlate, setEditPlate] = useState('');
+  const [editStatus, setEditStatus] = useState<CarStatus>('available');
+  const [editNote, setEditNote] = useState('');
+  const [editImages, setEditImages] = useState<string[]>([]);
+  const [editImageError, setEditImageError] = useState('');
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const editFileInputRef = useRef<HTMLInputElement | null>(null);
   const promoFileInputRef = useRef<HTMLInputElement | null>(null);
   const resultsSectionRef = useRef<HTMLElement | null>(null);
   const calculatorSectionRef = useRef<HTMLElement | null>(null);
@@ -525,6 +544,7 @@ export default function CarStockPage() {
   function handleToggleAdminButton() {
     if (isAdmin) {
       setIsAdmin(false);
+      setEditingCarId(null);
       if (appliedStatus === 'sold') {
         setAppliedStatus('all');
         setDraftStatus('all');
@@ -572,10 +592,11 @@ export default function CarStockPage() {
     }
   }
 
-  function handleImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
+  function parseFilesToDataUrls(
+    files: File[],
+    onSuccess: (urls: string[]) => void,
+    onErrorMsg: (msg: string) => void
+  ) {
     const validFiles: File[] = [];
     const errors: string[] = [];
 
@@ -591,7 +612,7 @@ export default function CarStockPage() {
       validFiles.push(file);
     }
 
-    setImageError(errors.join(' | '));
+    onErrorMsg(errors.join(' | '));
 
     if (validFiles.length > 0) {
       Promise.all(
@@ -608,13 +629,20 @@ export default function CarStockPage() {
             })
         )
       )
-        .then((loadedDataUrls) => {
-          setImageListInput((prev) => [...prev, ...loadedDataUrls]);
-        })
-        .catch(() => {
-          setImageError('ไม่สามารถอ่านไฟล์รูปภาพบางไฟล์ได้');
-        });
+        .then(onSuccess)
+        .catch(() => onErrorMsg('ไม่สามารถอ่านไฟล์รูปภาพบางไฟล์ได้'));
     }
+  }
+
+  function handleImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    parseFilesToDataUrls(
+      files,
+      (loaded) => setImageListInput((prev) => [...prev, ...loaded]),
+      setImageError
+    );
 
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -631,6 +659,84 @@ export default function CarStockPage() {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+  }
+
+  function handleStartEditCar(car: Car) {
+    setEditingCarId(car.id);
+    setEditCarCode(car.car_code || '');
+    setEditBodyType(car.body_type || BODY_TYPES[0]);
+    setEditBrand(car.brand || '');
+    setEditModel(car.model || '');
+    setEditYear(String(car.year || 2023));
+    setEditColor(car.color || '');
+    setEditMileage(String(car.mileage ?? 0));
+    setEditPrice(String(car.price ?? 0));
+    setEditInstallment(
+      car.monthly_installment ? String(car.monthly_installment) : ''
+    );
+    setEditTransmission(car.transmission || 'เกียร์ออโต้');
+    setEditFuel(car.fuel || 'เบนซิน');
+    setEditPlate(car.plate || '');
+    setEditStatus(car.status || 'available');
+    setEditNote(car.note || '');
+    setEditImages(getCarImages(car));
+    setEditImageError('');
+  }
+
+  function handleEditImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    parseFilesToDataUrls(
+      files,
+      (loaded) => setEditImages((prev) => [...prev, ...loaded]),
+      setEditImageError
+    );
+
+    if (editFileInputRef.current) {
+      editFileInputRef.current.value = '';
+    }
+  }
+
+  function handleRemoveEditImageAt(index: number) {
+    setEditImages((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  function handleSaveEditedCar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isAdmin || !editingCarId) return;
+    if (!editBrand.trim() || !editModel.trim()) return;
+
+    const updatedCar: Car = {
+      id: editingCarId,
+      car_code: editCarCode.trim() || undefined,
+      body_type: editBodyType,
+      brand: editBrand.trim(),
+      model: editModel.trim(),
+      year: Number(editYear) || 2023,
+      color: editColor.trim() || 'ไม่ระบุสี',
+      mileage: Number(editMileage) || 0,
+      price: Number(editPrice) || 0,
+      monthly_installment: editInstallment ? Number(editInstallment) : null,
+      transmission: editTransmission.trim() || 'เกียร์ออโต้',
+      fuel: editFuel.trim() || 'เบนซิน',
+      plate: editPlate.trim() || 'รอจดทะเบียน',
+      status: editStatus,
+      note: editNote.trim() || null,
+      image_url: editImages[0] || null,
+      images: editImages,
+    };
+
+    setCars((prev) =>
+      prev.map((item) =>
+        item.id === editingCarId ? { ...item, ...updatedCar } : item
+      )
+    );
+    if (selectedCar?.id === editingCarId) {
+      setSelectedCar((prev) => (prev ? { ...prev, ...updatedCar } : null));
+    }
+    setEditingCarId(null);
+    setEditImageError('');
   }
 
   function handlePromoImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -720,6 +826,9 @@ export default function CarStockPage() {
     setCars((prev) => prev.filter((item) => item.id !== id));
     if (selectedCar?.id === id) {
       setSelectedCar(null);
+    }
+    if (editingCarId === id) {
+      setEditingCarId(null);
     }
   }
 
@@ -1202,7 +1311,7 @@ export default function CarStockPage() {
                       {imageListInput.map((src, idx) => (
                         <div
                           key={`${idx}-${src.slice(0, 24)}`}
-                          className="relative w-16 h-16 rounded-xl overflow-hidden border border-purple-200 bg-slate-100 group"
+                          className="relative w-16 h-16 rounded-xl overflow-hidden border border-purple-200 bg-slate-100"
                         >
                           <img
                             src={src}
@@ -1640,6 +1749,13 @@ export default function CarStockPage() {
                           </select>
                           <button
                             type="button"
+                            onClick={() => handleStartEditCar(car)}
+                            className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-purple-950 border border-amber-300 text-xs font-bold cursor-pointer"
+                          >
+                            แก้ไข
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleDeleteCar(car.id)}
                             className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer"
                           >
@@ -1899,6 +2015,296 @@ export default function CarStockPage() {
           </button>
         </div>
       </footer>
+
+      {isAdmin && editingCarId && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setEditingCarId(null)}
+        >
+          <form
+            onSubmit={handleSaveEditedCar}
+            className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl border border-purple-200 my-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-purple-950">
+                  แก้ไขข้อมูลรถในสต๊อก
+                </h3>
+                <p className="text-xs text-slate-500">
+                  อัปเดตรายละเอียด ราคา สถานะ และรูปภาพของรถคันนี้
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingCarId(null)}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                ปิด
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  รหัสรถ
+                </label>
+                <input
+                  type="text"
+                  value={editCarCode}
+                  onChange={(e) => setEditCarCode(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  ประเภทรถ
+                </label>
+                <select
+                  value={editBodyType}
+                  onChange={(e) => setEditBodyType(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  {BODY_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  ยี่ห้อ
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editBrand}
+                  onChange={(e) => setEditBrand(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  รุ่นรถ
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editModel}
+                  onChange={(e) => setEditModel(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  ปี ค.ศ.
+                </label>
+                <input
+                  type="number"
+                  value={editYear}
+                  onChange={(e) => setEditYear(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  สีรถ
+                </label>
+                <input
+                  type="text"
+                  value={editColor}
+                  onChange={(e) => setEditColor(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  เลขไมล์ (กม.)
+                </label>
+                <input
+                  type="number"
+                  value={editMileage}
+                  onChange={(e) => setEditMileage(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  ราคาขาย (บาท)
+                </label>
+                <input
+                  type="number"
+                  value={editPrice}
+                  onChange={(e) => setEditPrice(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  ผ่อน/เดือนโดยประมาณ (บาท)
+                </label>
+                <input
+                  type="number"
+                  value={editInstallment}
+                  onChange={(e) => setEditInstallment(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  สถานะรถ
+                </label>
+                <select
+                  value={editStatus}
+                  onChange={(e) => setEditStatus(e.target.value as CarStatus)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value="available">พร้อมขาย</option>
+                  <option value="reserved">จองแล้ว</option>
+                  <option value="sold">ขายแล้ว (ซ่อนจากหน้าหลัก)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  เกียร์
+                </label>
+                <input
+                  type="text"
+                  value={editTransmission}
+                  onChange={(e) => setEditTransmission(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  เชื้อเพลิง
+                </label>
+                <input
+                  type="text"
+                  value={editFuel}
+                  onChange={(e) => setEditFuel(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  เลขทะเบียน
+                </label>
+                <input
+                  type="text"
+                  value={editPlate}
+                  onChange={(e) => setEditPlate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2 space-y-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  รูปภาพรถ ({editImages.length} รูป)
+                </label>
+                <input
+                  ref={editFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleEditImageFileChange}
+                  className="hidden"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => editFileInputRef.current?.click()}
+                    className="px-3.5 py-2 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-xs font-bold cursor-pointer"
+                  >
+                    + เพิ่มรูปเพิ่ม
+                  </button>
+                  {editImages.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setEditImages([])}
+                      className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+                    >
+                      ลบรูปทั้งหมด
+                    </button>
+                  )}
+                </div>
+
+                {editImages.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {editImages.map((src, idx) => (
+                      <div
+                        key={`${idx}-${src.slice(0, 24)}`}
+                        className="relative w-16 h-16 rounded-xl overflow-hidden border border-purple-200 bg-slate-100"
+                      >
+                        <img
+                          src={src}
+                          alt={`รูปรถที่ ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveEditImageAt(idx)}
+                          title="ลบรูปนี้"
+                          className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold flex items-center justify-center shadow-xs cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {editImageError && (
+                  <p className="text-xs text-rose-600 font-medium">
+                    {editImageError}
+                  </p>
+                )}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  หมายเหตุเพิ่มเติม
+                </label>
+                <input
+                  type="text"
+                  value={editNote}
+                  onChange={(e) => setEditNote(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setEditingCarId(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold cursor-pointer"
+              >
+                บันทึกการแก้ไข
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {showPromoModal && (
         <div
