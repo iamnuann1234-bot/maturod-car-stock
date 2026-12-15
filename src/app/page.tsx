@@ -242,6 +242,19 @@ function buildInquiryText(
   return `สวัสดีครับ/ค่ะ สนใจรถ ${codeText}${car.brand} ${car.model} ปี ${car.year} (${priceText}${financeText}) จาก ${DEALER_INFO.shopName} ขอรายละเอียดเพิ่มเติมครับ`;
 }
 
+function PhoneIcon({ className = 'w-4 h-4 shrink-0' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.61 21 3 13.39 3 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.24 1.01l-2.21 2.2z" />
+    </svg>
+  );
+}
+
 export default function CarStockPage() {
   const [cars, setCars] = useState<Car[]>(INITIAL_CARS);
   const [promo, setPromo] = useState<PromoConfig>(DEFAULT_PROMO);
@@ -741,30 +754,34 @@ export default function CarStockPage() {
                 <a
                   key={phone.href}
                   href={phone.href}
-                  className="hover:underline py-0.5 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 hover:underline py-0.5 whitespace-nowrap"
                 >
-                  โทร {phone.display} ({phone.name})
+                  <PhoneIcon className="w-3.5 h-3.5 text-purple-950" />
+                  <span>
+                    {phone.display} ({phone.name})
+                  </span>
                 </a>
               ))}
             </div>
 
-            <a
-              href={DEALER_INFO.lineUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs sm:text-sm font-extrabold transition shadow-xs whitespace-nowrap"
-            >
-              ทัก LINE ร้าน
-            </a>
-
-            <a
-              href={DEALER_INFO.facebookUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-extrabold transition shadow-xs whitespace-nowrap"
-            >
-              เพจ Facebook
-            </a>
+            <div className="flex flex-col gap-1.5">
+              <a
+                href={DEALER_INFO.facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold transition shadow-xs whitespace-nowrap text-center"
+              >
+                เพจ Facebook
+              </a>
+              <a
+                href={DEALER_INFO.lineUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-extrabold transition shadow-xs whitespace-nowrap text-center"
+              >
+                ทัก LINE ร้าน
+              </a>
+            </div>
           </div>
         </div>
 
