@@ -1677,7 +1677,7 @@ export default function CarStockPage() {
         <div className="max-w-6xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div className="text-center sm:text-left">
             <p className="font-bold text-white">
-              © {new Date().getFullYear()} {DEALER_INFO.shopName} ({DEALER_INFO.brandName})
+              &copy; {new Date().getFullYear()} {DEALER_INFO.shopName} ({DEALER_INFO.brandName})
             </p>
             <p className="text-purple-300/80 mt-0.5">{DEALER_INFO.location}</p>
           </div>
