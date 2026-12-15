@@ -935,22 +935,22 @@ export default function CarStockPage() {
           </section>
         )}
 
-        {/* กรอบค้นหา 2 อันวางคู่กันซ้าย-ขวา (บนจอใหญ่) */}
+        {/* กรอบค้นหา 2 อันวางคู่กันซ้าย-ขวา โทนม่วง-เหลืองพาสเทล */}
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
           {/* กรอบที่ 1: ค้นหาตามประเภทรถและเรทผ่อน */}
           <form
             onSubmit={handleApplyTypeAndBudgetSearch}
-            className="bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white rounded-2xl p-5 shadow-md border-l-4 border-amber-400 space-y-3.5"
+            className="bg-gradient-to-br from-purple-100 via-purple-50 to-purple-100 text-purple-950 rounded-2xl p-5 shadow-xs border border-purple-200/90 border-l-4 border-l-amber-300 space-y-3.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-extrabold text-white">
+              <h2 className="text-base font-extrabold text-purple-950">
                 ค้นหาตามประเภทรถและเรทผ่อน
               </h2>
               {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={handleResetAllFilters}
-                  className="text-xs text-amber-300 hover:text-amber-200 underline cursor-pointer"
+                  className="text-xs font-bold text-purple-700 hover:text-purple-950 underline cursor-pointer"
                 >
                   ล้างตัวกรอง
                 </button>
@@ -962,7 +962,7 @@ export default function CarStockPage() {
                 value={draftBodyType}
                 onChange={(e) => setDraftBodyType(e.target.value)}
                 aria-label="ประเภทรถ"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border-2 border-transparent focus:border-amber-400 focus:outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border border-purple-200 focus:border-purple-400 focus:outline-none"
               >
                 <option value="all">ประเภทรถ (ทั้งหมด)</option>
                 {BODY_TYPES.map((type) => (
@@ -976,7 +976,7 @@ export default function CarStockPage() {
                 value={draftBudget}
                 onChange={(e) => setDraftBudget(e.target.value)}
                 aria-label="งบประมาณ"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border-2 border-transparent focus:border-amber-400 focus:outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border border-purple-200 focus:border-purple-400 focus:outline-none"
               >
                 {BUDGET_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -990,7 +990,7 @@ export default function CarStockPage() {
               <button
                 type="button"
                 onClick={() => setShowAdvancedSearch((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 hover:text-amber-200 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-800 hover:text-purple-950 transition cursor-pointer"
               >
                 <span>ค้นหาขั้นสูง</span>
                 <span>{showAdvancedSearch ? '▲' : '▼'}</span>
@@ -998,12 +998,12 @@ export default function CarStockPage() {
             </div>
 
             {showAdvancedSearch && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-purple-800/80">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-purple-200">
                 <select
                   value={draftBrand}
                   onChange={(e) => setDraftBrand(e.target.value)}
                   aria-label="ยี่ห้อรถ"
-                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium"
+                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
                 >
                   <option value="all">ทุกยี่ห้อ</option>
                   {brands.map((b) => (
@@ -1017,7 +1017,7 @@ export default function CarStockPage() {
                   value={draftInstallment}
                   onChange={(e) => setDraftInstallment(e.target.value)}
                   aria-label="เรทผ่อนต่อเดือน"
-                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium"
+                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
                 >
                   {INSTALLMENT_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -1032,7 +1032,7 @@ export default function CarStockPage() {
                     setDraftStatus(e.target.value as 'all' | CarStatus)
                   }
                   aria-label="สถานะรถ"
-                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium"
+                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
                 >
                   <option value="all">ทุกสถานะ</option>
                   <option value="available">พร้อมขาย</option>
@@ -1044,7 +1044,7 @@ export default function CarStockPage() {
 
             <button
               type="submit"
-              className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-amber-200 hover:bg-amber-300 text-purple-950 border border-amber-300 font-extrabold text-sm flex items-center justify-center gap-2 shadow-2xs transition cursor-pointer"
             >
               <span aria-hidden="true">🔍</span>
               <span>ค้นหา</span>
@@ -1054,11 +1054,11 @@ export default function CarStockPage() {
           {/* กรอบที่ 2: ค้นหาจากรหัสรถหรือทะเบียน */}
           <form
             onSubmit={handleApplyCodeOrPlateSearch}
-            className="bg-gradient-to-br from-purple-900 via-purple-950 to-purple-900 text-white rounded-2xl p-5 shadow-md border border-purple-800 space-y-3.5"
+            className="bg-gradient-to-br from-purple-100 via-purple-50 to-purple-100 text-purple-950 rounded-2xl p-5 shadow-xs border border-purple-200/90 space-y-3.5"
           >
             <label
               htmlFor="search-code-plate"
-              className="block text-base font-extrabold text-white"
+              className="block text-base font-extrabold text-purple-950"
             >
               ค้นหาจากรหัสรถหรือทะเบียน
             </label>
@@ -1069,16 +1069,16 @@ export default function CarStockPage() {
               placeholder="กรอกรหัสรถ (เช่น MT-001) เลขทะเบียน หรือรุ่นรถ..."
               value={draftCodeOrPlate}
               onChange={(e) => setDraftCodeOrPlate(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-400"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border border-purple-200 focus:outline-none focus:ring-2 focus:ring-amber-300"
             />
 
-            <p className="text-xs text-purple-200">
+            <p className="text-xs text-purple-800/85 font-medium">
               ค้นหาด่วนได้ทั้งรหัสประจำรถ ป้ายทะเบียน ยี่ห้อ หรือสีรถ
             </p>
 
             <button
               type="submit"
-              className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-amber-200 hover:bg-amber-300 text-purple-950 border border-amber-300 font-extrabold text-sm flex items-center justify-center gap-2 shadow-2xs transition cursor-pointer"
             >
               <span aria-hidden="true">🔍</span>
               <span>ค้นหา</span>
