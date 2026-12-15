@@ -429,175 +429,177 @@ export default function CarStockPage() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
-        <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="bg-white rounded-2xl border border-purple-200/80 p-4 shadow-2xs">
-            <p className="text-xs text-slate-500 font-medium">รถทั้งหมด</p>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {summary.total} คัน
-            </p>
-          </div>
-          <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs">
-            <p className="text-xs text-emerald-700 font-medium">พร้อมขาย</p>
-            <p className="text-2xl font-extrabold text-emerald-700 mt-1">
-              {summary.available} คัน
-            </p>
-          </div>
-          <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs">
-            <p className="text-xs text-amber-700 font-medium">จองแล้ว</p>
-            <p className="text-2xl font-extrabold text-amber-700 mt-1">
-              {summary.reserved} คัน
-            </p>
-          </div>
-          <div className="bg-white rounded-2xl border border-rose-200 p-4 shadow-2xs">
-            <p className="text-xs text-rose-700 font-medium">ขายแล้ว</p>
-            <p className="text-2xl font-extrabold text-rose-700 mt-1">
-              {summary.sold} คัน
-            </p>
-          </div>
-        </section>
-
         {isAdmin && (
-          <section className="bg-white rounded-2xl border border-purple-300 p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-bold text-purple-950">
-                เพิ่มรถเข้าสต๊อกใหม่
-              </h2>
-              <span className="text-xs text-slate-500">
-                บันทึกอัตโนมัติในเบราว์เซอร์นี้
-              </span>
+          <section className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="bg-white rounded-2xl border border-purple-200/80 p-4 shadow-2xs">
+                <p className="text-xs text-slate-500 font-medium">รถทั้งหมด</p>
+                <p className="text-2xl font-extrabold text-slate-900 mt-1">
+                  {summary.total} คัน
+                </p>
+              </div>
+              <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs">
+                <p className="text-xs text-emerald-700 font-medium">พร้อมขาย</p>
+                <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+                  {summary.available} คัน
+                </p>
+              </div>
+              <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs">
+                <p className="text-xs text-amber-700 font-medium">จองแล้ว</p>
+                <p className="text-2xl font-extrabold text-amber-700 mt-1">
+                  {summary.reserved} คัน
+                </p>
+              </div>
+              <div className="bg-white rounded-2xl border border-rose-200 p-4 shadow-2xs">
+                <p className="text-xs text-rose-700 font-medium">ขายแล้ว</p>
+                <p className="text-2xl font-extrabold text-rose-700 mt-1">
+                  {summary.sold} คัน
+                </p>
+              </div>
             </div>
 
-            <form
-              onSubmit={handleAddCar}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
-            >
-              <input
-                type="text"
-                required
-                placeholder="ยี่ห้อ เช่น Honda"
-                value={brandInput}
-                onChange={(e) => setBrandInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-              <input
-                type="text"
-                required
-                placeholder="รุ่น เช่น City Hatchback 1.0 Turbo"
-                value={modelInput}
-                onChange={(e) => setModelInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-              <input
-                type="number"
-                placeholder="ปี ค.ศ. เช่น 2023"
-                value={yearInput}
-                onChange={(e) => setYearInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-              <input
-                type="text"
-                placeholder="สีรถ เช่น ขาวมุก"
-                value={colorInput}
-                onChange={(e) => setColorInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-              <input
-                type="number"
-                placeholder="เลขไมล์ (กม.)"
-                value={mileageInput}
-                onChange={(e) => setMileageInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-              <input
-                type="number"
-                placeholder="ราคาขาย (บาท)"
-                value={priceInput}
-                onChange={(e) => setPriceInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-              <input
-                type="number"
-                placeholder="ผ่อน/เดือนโดยประมาณ (ถ้ามี)"
-                value={installmentInput}
-                onChange={(e) => setInstallmentInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-              <select
-                value={statusInput}
-                onChange={(e) => setStatusInput(e.target.value as CarStatus)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-              >
-                <option value="available">พร้อมขาย</option>
-                <option value="reserved">จองแล้ว</option>
-                <option value="sold">ขายแล้ว</option>
-              </select>
-              <input
-                type="text"
-                placeholder="เกียร์ เช่น เกียร์ออโต้ CVT"
-                value={transmissionInput}
-                onChange={(e) => setTransmissionInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-              <input
-                type="text"
-                placeholder="เชื้อเพลิง เช่น เบนซิน / ดีเซล"
-                value={fuelInput}
-                onChange={(e) => setFuelInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-              <input
-                type="text"
-                placeholder="เลขทะเบียน"
-                value={plateInput}
-                onChange={(e) => setPlateInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-
-              <div className="space-y-1.5">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageFileChange}
-                  className="hidden"
-                />
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-sm font-semibold truncate cursor-pointer transition text-left"
-                  >
-                    {imageFileName ? `📷 ${imageFileName}` : '📷 เลือกรูปจากไฟล์'}
-                  </button>
-                  {imageUrlInput && (
-                    <button
-                      type="button"
-                      onClick={handleClearSelectedImage}
-                      className="px-3 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
-                    >
-                      ลบรูป
-                    </button>
-                  )}
-                </div>
-                {imageError && (
-                  <p className="text-xs text-rose-600 font-medium">{imageError}</p>
-                )}
+            <div className="bg-white rounded-2xl border border-purple-300 p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-purple-950">
+                  เพิ่มรถเข้าสต๊อกใหม่
+                </h2>
+                <span className="text-xs text-slate-500">
+                  บันทึกอัตโนมัติในเบราว์เซอร์นี้
+                </span>
               </div>
 
-              <input
-                type="text"
-                placeholder="หมายเหตุเพิ่มเติม"
-                value={noteInput}
-                onChange={(e) => setNoteInput(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm sm:col-span-2 lg:col-span-3"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold transition cursor-pointer"
+              <form
+                onSubmit={handleAddCar}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
               >
-                + บันทึกรถลงสต๊อก
-              </button>
-            </form>
+                <input
+                  type="text"
+                  required
+                  placeholder="ยี่ห้อ เช่น Honda"
+                  value={brandInput}
+                  onChange={(e) => setBrandInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder="รุ่น เช่น City Hatchback 1.0 Turbo"
+                  value={modelInput}
+                  onChange={(e) => setModelInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  type="number"
+                  placeholder="ปี ค.ศ. เช่น 2023"
+                  value={yearInput}
+                  onChange={(e) => setYearInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  type="text"
+                  placeholder="สีรถ เช่น ขาวมุก"
+                  value={colorInput}
+                  onChange={(e) => setColorInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  type="number"
+                  placeholder="เลขไมล์ (กม.)"
+                  value={mileageInput}
+                  onChange={(e) => setMileageInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  type="number"
+                  placeholder="ราคาขาย (บาท)"
+                  value={priceInput}
+                  onChange={(e) => setPriceInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  type="number"
+                  placeholder="ผ่อน/เดือนโดยประมาณ (ถ้ามี)"
+                  value={installmentInput}
+                  onChange={(e) => setInstallmentInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <select
+                  value={statusInput}
+                  onChange={(e) => setStatusInput(e.target.value as CarStatus)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value="available">พร้อมขาย</option>
+                  <option value="reserved">จองแล้ว</option>
+                  <option value="sold">ขายแล้ว</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="เกียร์ เช่น เกียร์ออโต้ CVT"
+                  value={transmissionInput}
+                  onChange={(e) => setTransmissionInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  type="text"
+                  placeholder="เชื้อเพลิง เช่น เบนซิน / ดีเซล"
+                  value={fuelInput}
+                  onChange={(e) => setFuelInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  type="text"
+                  placeholder="เลขทะเบียน"
+                  value={plateInput}
+                  onChange={(e) => setPlateInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+
+                <div className="space-y-1.5">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageFileChange}
+                    className="hidden"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-sm font-semibold truncate cursor-pointer transition text-left"
+                    >
+                      {imageFileName ? `📷 ${imageFileName}` : '📷 เลือกรูปจากไฟล์'}
+                    </button>
+                    {imageUrlInput && (
+                      <button
+                        type="button"
+                        onClick={handleClearSelectedImage}
+                        className="px-3 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+                      >
+                        ลบรูป
+                      </button>
+                    )}
+                  </div>
+                  {imageError && (
+                    <p className="text-xs text-rose-600 font-medium">{imageError}</p>
+                  )}
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="หมายเหตุเพิ่มเติม"
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm sm:col-span-2 lg:col-span-3"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold transition cursor-pointer"
+                >
+                  + บันทึกรถลงสต๊อก
+                </button>
+              </form>
+            </div>
           </section>
         )}
 
