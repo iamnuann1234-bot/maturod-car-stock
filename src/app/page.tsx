@@ -219,9 +219,11 @@ function getCarImages(car: Car): string[] {
 }
 
 function getDefaultVisitDate(): string {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  return tomorrow.toISOString().split('T')[0];
+  const now = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function calculateInstallment(
@@ -347,7 +349,7 @@ export default function CarStockPage() {
 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [visitDate, setVisitDate] = useState<string>(() => getDefaultVisitDate());
+  const [visitDate, setVisitDate] = useState<string>('');
   const [visitSlot, setVisitSlot] = useState<string>(VISIT_TIME_SLOTS[0]);
   const [salesPerson, setSalesPerson] = useState<string>('แบงค์ (082-853-3440)');
   const [bookingNote, setBookingNote] = useState('');
@@ -406,6 +408,7 @@ export default function CarStockPage() {
   const locationSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    setVisitDate(getDefaultVisitDate());
     try {
       const savedAuth = window.sessionStorage.getItem(AUTH_STORAGE_KEY);
       if (savedAuth === '1') {
@@ -452,18 +455,17 @@ export default function CarStockPage() {
     }
   }, [promo, isLoaded]);
 
-  useEffect(() => {
-    if (selectedCar) {
-      setModalDownPayment('0');
-      setModalMonths(72);
-      setModalInterest('3.5');
-      setModalImageIndex(0);
-      setVisitDate(getDefaultVisitDate());
-      setVisitSlot(VISIT_TIME_SLOTS[0]);
-      setBookingSubmittedText(null);
-      setCopiedBooking(false);
-    }
-  }, [selectedCar]);
+  function openCarDetail(car: Car, startIndex = 0) {
+    setSelectedCar(car);
+    setModalImageIndex(startIndex);
+    setModalDownPayment('0');
+    setModalMonths(72);
+    setModalInterest('3.5');
+    setVisitDate(getDefaultVisitDate());
+    setVisitSlot(VISIT_TIME_SLOTS[0]);
+    setBookingSubmittedText(null);
+    setCopiedBooking(false);
+  }
 
   const visibleBaseCars = useMemo(() => {
     if (isAdmin) return cars;
@@ -1665,10 +1667,7 @@ export default function CarStockPage() {
                             <img
                               src={displayImg}
                               alt={`${car.brand} ${car.model} รูปที่ ${currentImgIdx + 1}`}
-                              onClick={() => {
-                                setSelectedCar(car);
-                                setModalImageIndex(currentImgIdx);
-                              }}
+                              onClick={() => openCarDetail(car, currentImgIdx)}
                               title="คลิกเพื่อเปิดหน้าดูรูปทั้งหมดและนัดหมายดูรถ"
                               className="w-full h-full object-cover cursor-pointer"
                             />
@@ -1720,10 +1719,7 @@ export default function CarStockPage() {
                           </>
                         ) : (
                           <div
-                            onClick={() => {
-                              setSelectedCar(car);
-                              setModalImageIndex(0);
-                            }}
+                            onClick={() => openCarDetail(car, 0)}
                             title="คลิกเพื่อเปิดหน้ารายละเอียดและนัดหมายดูรถ"
                             className="flex flex-col items-center justify-center text-center px-4 py-3 cursor-pointer"
                           >
@@ -1802,7 +1798,7 @@ export default function CarStockPage() {
                       <div className="flex gap-2">
                         <button
                           type="button"
-                          onClick={() => setSelectedCar(car)}
+                          onClick={() => openCarDetail(car, currentImgIdx)}
                           className="flex-1 py-2 px-3 rounded-xl border border-purple-300 text-purple-950 hover:bg-purple-50 text-xs font-bold transition cursor-pointer"
                         >
                           รายละเอียด / คำนวณผ่อน
