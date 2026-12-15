@@ -519,6 +519,7 @@ export default function CarStockPage() {
       } catch {
         // ignore
       }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
       setPasscodeError('รหัสผ่านจัดการสต๊อกไม่ถูกต้อง');
     }
@@ -674,7 +675,7 @@ export default function CarStockPage() {
     appliedCodeOrPlate.trim() !== '';
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-purple-50 via-white to-purple-50/40 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-purple-50 via-white to-purple-50/40 text-slate-900">
       {/* แถบประกาศโปรโมชันและเวลาเปิดทำการด้านบนสุด */}
       <div className="bg-purple-950 text-purple-100 border-b border-amber-400/30">
         <div className="max-w-6xl mx-auto px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -733,7 +734,7 @@ export default function CarStockPage() {
             </div>
           </div>
 
-          {/* กลุ่มปุ่มติดต่อและจัดการสต๊อก */}
+          {/* กลุ่มปุ่มติดต่อสำหรับลูกค้า */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <a
               href={DEALER_INFO.phoneHref}
@@ -749,17 +750,6 @@ export default function CarStockPage() {
             >
               💬 ทัก LINE ร้าน
             </a>
-            <button
-              type="button"
-              onClick={handleToggleAdminButton}
-              className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer whitespace-nowrap ${
-                isAdmin
-                  ? 'bg-amber-200 hover:bg-amber-100 text-purple-950 border-amber-300'
-                  : 'bg-white/10 hover:bg-white/20 text-purple-100 border-purple-400/40'
-              }`}
-            >
-              {isAdmin ? '🔒 ล็อกสิทธิ์แก้ไข' : '🔑 จัดการสต๊อก'}
-            </button>
           </div>
         </div>
 
@@ -819,9 +809,22 @@ export default function CarStockPage() {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
         {isAdmin && (
           <section className="space-y-4">
+            <div className="flex items-center justify-between bg-purple-950 text-white px-4 py-3 rounded-2xl border border-amber-400/50">
+              <p className="text-xs sm:text-sm font-bold text-amber-300">
+                🔓 กำลังเปิดใช้งานโหมดจัดการสต๊อก &amp; โปรโมชัน
+              </p>
+              <button
+                type="button"
+                onClick={handleToggleAdminButton}
+                className="px-3 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-purple-950 text-xs font-extrabold cursor-pointer"
+              >
+                🔒 ล็อกสิทธิ์แก้ไข
+              </button>
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-white rounded-2xl border border-purple-200/80 p-4 shadow-2xs">
                 <p className="text-xs text-slate-500 font-medium">รถทั้งหมด</p>
@@ -1668,6 +1671,30 @@ export default function CarStockPage() {
           </div>
         </section>
       </main>
+
+      {/* ส่วนท้ายเว็บ (Footer) พร้อมปุ่มจัดการสต๊อกที่มุมขวาล่างสุด */}
+      <footer className="bg-purple-950 text-purple-200 border-t border-purple-900 mt-8">
+        <div className="max-w-6xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+          <div className="text-center sm:text-left">
+            <p className="font-bold text-white">
+              © {new Date().getFullYear()} {DEALER_INFO.shopName} ({DEALER_INFO.brandName})
+            </p>
+            <p className="text-purple-300/80 mt-0.5">{DEALER_INFO.location}</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleToggleAdminButton}
+            className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer self-end sm:self-auto ${
+              isAdmin
+                ? 'bg-amber-300 hover:bg-amber-200 text-purple-950 border-amber-400 font-bold'
+                : 'bg-purple-900/70 hover:bg-purple-800 text-purple-300 border-purple-800/90'
+            }`}
+          >
+            {isAdmin ? '🔒 ล็อกสิทธิ์จัดการสต๊อก' : '🔑 จัดการสต๊อก'}
+          </button>
+        </div>
+      </footer>
 
       {/* หน้าต่างรายละเอียดโปรโมชันแจกแก้วน้ำ + รูปของแจก */}
       {showPromoModal && (
