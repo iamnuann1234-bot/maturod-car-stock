@@ -21,6 +21,7 @@ interface Car {
   status: CarStatus;
   note?: string | null;
   image_url?: string | null;
+  images?: string[];
   created_at?: string;
 }
 
@@ -161,6 +162,7 @@ const INITIAL_CARS: Car[] = [
     status: 'available',
     note: 'มือเดียวป้ายแดง รถสวยเดิมพร้อมใช้งาน',
     image_url: '',
+    images: [],
   },
   {
     id: 'car-2',
@@ -179,6 +181,7 @@ const INITIAL_CARS: Car[] = [
     status: 'reserved',
     note: 'จัดไฟแนนซ์ง่าย ฟรีดาวน์ตามเงื่อนไข',
     image_url: '',
+    images: [],
   },
   {
     id: 'car-3',
@@ -197,8 +200,16 @@ const INITIAL_CARS: Car[] = [
     status: 'sold',
     note: 'ส่งมอบรถเรียบร้อยแล้ว',
     image_url: '',
+    images: [],
   },
 ];
+
+function getCarImages(car: Car): string[] {
+  if (Array.isArray(car.images) && car.images.length > 0) {
+    return car.images.filter(Boolean);
+  }
+  return car.image_url ? [car.image_url] : [];
+}
 
 function calculateInstallment(
   carPrice: number,
@@ -286,6 +297,8 @@ export default function CarStockPage() {
   const [appliedCodeOrPlate, setAppliedCodeOrPlate] = useState('');
 
   const [selectedCar, setSelectedCar] = useState<Car | null>(null);
+  const [modalImageIndex, setModalImageIndex] = useState(0);
+  const [cardImageIndexes, setCardImageIndexes] = useState<Record<string, number>>({});
   const [showPromoModal, setShowPromoModal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [logoBroken, setLogoBroken] = useState(false);
@@ -313,8 +326,7 @@ export default function CarStockPage() {
   const [plateInput, setPlateInput] = useState('');
   const [statusInput, setStatusInput] = useState<CarStatus>('available');
   const [noteInput, setNoteInput] = useState('');
-  const [imageUrlInput, setImageUrlInput] = useState('');
-  const [imageFileName, setImageFileName] = useState('');
+  const [imageListInput, setImageListInput] = useState<string[]>([]);
   const [imageError, setImageError] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -376,6 +388,7 @@ export default function CarStockPage() {
       setModalDownPayment('0');
       setModalMonths(72);
       setModalInterest('3.5');
+      setModalImageIndex(0);
     }
   }, [selectedCar]);
 
@@ -560,36 +573,60 @@ export default function CarStockPage() {
   }
 
   function handleImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
-    if (!file.type.startsWith('image/')) {
-      setImageError('กรุณาเลือกไฟล์รูปภาพเท่านั้น (JPG, PNG, WEBP)');
-      return;
-    }
+    const validFiles: File[] = [];
+    const errors: string[] = [];
 
-    if (file.size > 2.5 * 1024 * 1024) {
-      setImageError('ขนาดไฟล์ใหญ่เกิน 2.5 MB กรุณาเลือกรูปที่ขนาดเล็กลง');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setImageUrlInput(reader.result);
-        setImageFileName(file.name);
-        setImageError('');
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) {
+        errors.push(`"${file.name}" ไม่ใช่ไฟล์รูปภาพ`);
+        continue;
       }
-    };
-    reader.onerror = () => {
-      setImageError('ไม่สามารถอ่านไฟล์รูปภาพได้');
-    };
-    reader.readAsDataURL(file);
+      if (file.size > 1.5 * 1024 * 1024) {
+        errors.push(`"${file.name}" ขนาดเกิน 1.5 MB`);
+        continue;
+      }
+      validFiles.push(file);
+    }
+
+    setImageError(errors.join(' | '));
+
+    if (validFiles.length > 0) {
+      Promise.all(
+        validFiles.map(
+          (file) =>
+            new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () =>
+                typeof reader.result === 'string'
+                  ? resolve(reader.result)
+                  : reject(new Error('read error'));
+              reader.onerror = () => reject(new Error('read error'));
+              reader.readAsDataURL(file);
+            })
+        )
+      )
+        .then((loadedDataUrls) => {
+          setImageListInput((prev) => [...prev, ...loadedDataUrls]);
+        })
+        .catch(() => {
+          setImageError('ไม่สามารถอ่านไฟล์รูปภาพบางไฟล์ได้');
+        });
+    }
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
   }
 
-  function handleClearSelectedImage() {
-    setImageUrlInput('');
-    setImageFileName('');
+  function handleRemoveImageAt(index: number) {
+    setImageListInput((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  function handleClearSelectedImages() {
+    setImageListInput([]);
     setImageError('');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -642,7 +679,8 @@ export default function CarStockPage() {
       plate: plateInput.trim() || 'รอจดทะเบียน',
       status: statusInput,
       note: noteInput.trim() || null,
-      image_url: imageUrlInput.trim() || null,
+      image_url: imageListInput[0] || null,
+      images: imageListInput,
       created_at: new Date().toISOString(),
     };
 
@@ -657,8 +695,7 @@ export default function CarStockPage() {
     setInstallmentInput('');
     setPlateInput('');
     setNoteInput('');
-    setImageUrlInput('');
-    setImageFileName('');
+    setImageListInput([]);
     setImageError('');
     setStatusInput('available');
     if (fileInputRef.current) {
@@ -686,6 +723,15 @@ export default function CarStockPage() {
     }
   }
 
+  function handleCycleCardImage(carId: string, total: number, delta: number) {
+    if (total <= 1) return;
+    setCardImageIndexes((prev) => {
+      const current = prev[carId] || 0;
+      const next = (current + delta + total) % total;
+      return { ...prev, [carId]: next };
+    });
+  }
+
   const hasActiveFilters =
     appliedBodyType !== 'all' ||
     appliedBudget !== 'all' ||
@@ -693,6 +739,10 @@ export default function CarStockPage() {
     appliedBrand !== 'all' ||
     appliedStatus !== 'all' ||
     appliedCodeOrPlate.trim() !== '';
+
+  const selectedCarImages = selectedCar ? getCarImages(selectedCar) : [];
+  const activeModalImage =
+    selectedCarImages[modalImageIndex] || selectedCarImages[0] || '';
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-b from-purple-50 via-white to-purple-50/40 text-slate-900">
@@ -1114,32 +1164,64 @@ export default function CarStockPage() {
                   className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                 />
 
-                <div className="space-y-1.5">
+                <div className="space-y-2 sm:col-span-2 lg:col-span-3">
                   <input
                     ref={fileInputRef}
                     type="file"
                     accept="image/*"
+                    multiple
                     onChange={handleImageFileChange}
                     className="hidden"
                   />
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-sm font-semibold truncate cursor-pointer transition text-left"
+                      className="px-3.5 py-2.5 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-sm font-semibold cursor-pointer transition"
                     >
-                      {imageFileName ? imageFileName : 'เลือกรูปจากไฟล์'}
+                      เลือกรูปจากไฟล์ (เลือกได้หลายรูป)
                     </button>
-                    {imageUrlInput && (
-                      <button
-                        type="button"
-                        onClick={handleClearSelectedImage}
-                        className="px-3 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
-                      >
-                        ลบรูป
-                      </button>
+                    {imageListInput.length > 0 && (
+                      <>
+                        <span className="text-xs font-bold text-purple-900">
+                          เลือกแล้ว {imageListInput.length} รูป
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleClearSelectedImages}
+                          className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+                        >
+                          ลบรูปทั้งหมด
+                        </button>
+                      </>
                     )}
                   </div>
+
+                  {imageListInput.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {imageListInput.map((src, idx) => (
+                        <div
+                          key={`${idx}-${src.slice(0, 24)}`}
+                          className="relative w-16 h-16 rounded-xl overflow-hidden border border-purple-200 bg-slate-100 group"
+                        >
+                          <img
+                            src={src}
+                            alt={`ตัวอย่างรูปรถ ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveImageAt(idx)}
+                            title="ลบรูปนี้"
+                            className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold flex items-center justify-center shadow-xs cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   {imageError && (
                     <p className="text-xs text-rose-600 font-medium">{imageError}</p>
                   )}
@@ -1150,7 +1232,7 @@ export default function CarStockPage() {
                   placeholder="หมายเหตุเพิ่มเติม"
                   value={noteInput}
                   onChange={(e) => setNoteInput(e.target.value)}
-                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm sm:col-span-2 lg:col-span-2"
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm sm:col-span-2 lg:col-span-4"
                 />
                 <button
                   type="submit"
@@ -1364,6 +1446,13 @@ export default function CarStockPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredCars.map((car) => {
                 const st = STATUS_LABEL[car.status];
+                const carImages = getCarImages(car);
+                const currentImgIdx =
+                  carImages.length > 0
+                    ? (cardImageIndexes[car.id] || 0) % carImages.length
+                    : 0;
+                const displayImg = carImages[currentImgIdx] || '';
+
                 return (
                   <article
                     key={car.id}
@@ -1381,12 +1470,16 @@ export default function CarStockPage() {
                           </span>
                         )}
 
-                        {car.image_url ? (
+                        {displayImg ? (
                           <>
                             <img
-                              src={car.image_url}
-                              alt={`${car.brand} ${car.model}`}
-                              className="w-full h-full object-cover"
+                              src={displayImg}
+                              alt={`${car.brand} ${car.model} รูปที่ ${currentImgIdx + 1}`}
+                              onClick={() => {
+                                setSelectedCar(car);
+                                setModalImageIndex(currentImgIdx);
+                              }}
+                              className="w-full h-full object-cover cursor-pointer"
                             />
                             {!logoBroken && (
                               <img
@@ -1395,6 +1488,43 @@ export default function CarStockPage() {
                                 onError={() => setLogoBroken(true)}
                                 className="absolute top-2.5 right-2.5 z-10 w-10 h-10 rounded-xl object-contain bg-purple-950/90 border border-amber-300/60 p-1 shadow-md"
                               />
+                            )}
+                            {carImages.length > 1 && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCycleCardImage(
+                                      car.id,
+                                      carImages.length,
+                                      -1
+                                    );
+                                  }}
+                                  aria-label="รูปก่อนหน้า"
+                                  className="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 text-white text-sm font-bold flex items-center justify-center cursor-pointer"
+                                >
+                                  ‹
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCycleCardImage(
+                                      car.id,
+                                      carImages.length,
+                                      1
+                                    );
+                                  }}
+                                  aria-label="รูปถัดไป"
+                                  className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 text-white text-sm font-bold flex items-center justify-center cursor-pointer"
+                                >
+                                  ›
+                                </button>
+                                <span className="absolute bottom-2 right-2.5 z-10 px-2 py-0.5 rounded-md bg-black/65 text-white text-[11px] font-bold">
+                                  {currentImgIdx + 1}/{carImages.length} รูป
+                                </span>
+                              </>
                             )}
                           </>
                         ) : (
@@ -1883,20 +2013,50 @@ export default function CarStockPage() {
               </button>
             </div>
 
-            {selectedCar.image_url && (
-              <div className="aspect-[16/10] rounded-xl overflow-hidden bg-slate-100 border border-slate-200 relative">
-                <img
-                  src={selectedCar.image_url}
-                  alt={`${selectedCar.brand} ${selectedCar.model}`}
-                  className="w-full h-full object-cover"
-                />
-                {!logoBroken && (
+            {activeModalImage && (
+              <div className="space-y-2">
+                <div className="aspect-[16/10] rounded-xl overflow-hidden bg-slate-100 border border-slate-200 relative">
                   <img
-                    src={DEALER_INFO.logoSrc}
-                    alt={DEALER_INFO.brandName}
-                    onError={() => setLogoBroken(true)}
-                    className="absolute top-3 right-3 w-12 h-12 rounded-xl object-contain bg-purple-950/90 border border-amber-300/60 p-1 shadow-md"
+                    src={activeModalImage}
+                    alt={`${selectedCar.brand} ${selectedCar.model} รูปที่ ${modalImageIndex + 1}`}
+                    className="w-full h-full object-cover"
                   />
+                  {!logoBroken && (
+                    <img
+                      src={DEALER_INFO.logoSrc}
+                      alt={DEALER_INFO.brandName}
+                      onError={() => setLogoBroken(true)}
+                      className="absolute top-3 right-3 w-12 h-12 rounded-xl object-contain bg-purple-950/90 border border-amber-300/60 p-1 shadow-md"
+                    />
+                  )}
+                  {selectedCarImages.length > 1 && (
+                    <span className="absolute bottom-2.5 right-3 px-2.5 py-0.5 rounded-lg bg-black/65 text-white text-xs font-bold">
+                      {modalImageIndex + 1} / {selectedCarImages.length} รูป
+                    </span>
+                  )}
+                </div>
+
+                {selectedCarImages.length > 1 && (
+                  <div className="flex flex-wrap gap-2">
+                    {selectedCarImages.map((imgSrc, idx) => (
+                      <button
+                        key={`${idx}-${imgSrc.slice(0, 24)}`}
+                        type="button"
+                        onClick={() => setModalImageIndex(idx)}
+                        className={`w-16 h-12 rounded-lg overflow-hidden border-2 transition cursor-pointer ${
+                          modalImageIndex === idx
+                            ? 'border-purple-700 ring-2 ring-amber-300'
+                            : 'border-slate-200 opacity-75 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={imgSrc}
+                          alt={`รูปย่อที่ ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
