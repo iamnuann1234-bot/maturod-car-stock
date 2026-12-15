@@ -44,6 +44,7 @@ const DEALER_INFO = {
   shopName: 'มธุรส รถมือสอง',
   location:
     'ศูนย์รถยนต์ศรีเมืองรัชดา 620 แขวงบุคคโล เขตธนบุรี กรุงเทพมหานคร 10600',
+  mapsUrl: 'https://goo.gl/maps/5wvCSerufhJEWjhu9',
   openHours: 'เปิดบริการทุกวัน 09:00 - 18:00 น.',
   phones: [
     {
@@ -1675,28 +1676,49 @@ export default function CarStockPage() {
       </main>
 
       <footer className="bg-purple-950 text-purple-200 border-t border-purple-900 mt-8">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-          <div className="text-center sm:text-left space-y-0.5">
-            <p className="font-bold text-white">
+        <div className="max-w-6xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
+          <div className="space-y-1">
+            <p className="font-bold text-white text-sm">
               2026 {DEALER_INFO.shopName} ({DEALER_INFO.brandName})
             </p>
-            <p className="text-purple-300/80">{DEALER_INFO.location}</p>
+            <p className="text-purple-300/90">{DEALER_INFO.location}</p>
             <p className="text-amber-300/95 font-semibold">
               ติดต่อสอบถาม: {DEALER_INFO.phones[0].display} ({DEALER_INFO.phones[0].name}) | {DEALER_INFO.phones[1].display} ({DEALER_INFO.phones[1].name})
             </p>
+            <div className="pt-0.5">
+              <a
+                href={DEALER_INFO.mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-amber-300 hover:text-amber-200 font-bold underline"
+              >
+                <span>โลเคชั่นร้าน (Google Maps): {DEALER_INFO.mapsUrl}</span>
+              </a>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleToggleAdminButton}
-            className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer self-end sm:self-auto ${
-              isAdmin
-                ? 'bg-amber-300 hover:bg-amber-200 text-purple-950 border-amber-400 font-bold'
-                : 'bg-purple-900/70 hover:bg-purple-800 text-purple-300 border-purple-800/90'
-            }`}
-          >
-            {isAdmin ? 'ล็อกสิทธิ์จัดการสต๊อก' : 'จัดการสต๊อก'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+            <a
+              href={DEALER_INFO.mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 text-xs font-extrabold transition"
+            >
+              เปิดแผนที่นำทาง
+            </a>
+
+            <button
+              type="button"
+              onClick={handleToggleAdminButton}
+              className={`px-3 py-2 rounded-xl text-[11px] font-semibold border transition cursor-pointer ${
+                isAdmin
+                  ? 'bg-amber-300 hover:bg-amber-200 text-purple-950 border-amber-400 font-bold'
+                  : 'bg-purple-900/70 hover:bg-purple-800 text-purple-300 border-purple-800/90'
+              }`}
+            >
+              {isAdmin ? 'ล็อกสิทธิ์จัดการสต๊อก' : 'จัดการสต๊อก'}
+            </button>
+          </div>
         </div>
       </footer>
 
