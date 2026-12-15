@@ -40,6 +40,20 @@ const AUTH_STORAGE_KEY = 'maturod_stock_admin_auth_v1';
 const LOCAL_CARS_STORAGE_KEY = 'maturod_car_stock_items_v1';
 const LOCAL_PROMO_STORAGE_KEY = 'maturod_promo_config_v1';
 
+const CAR_DETAILS_TEMPLATE = `🚩 รายละเอียดรถยนต์ (Car Details)
+- กระจกไฟฟ้า / ปรับไฟฟ้า
+- เบรก ABS
+- ถุงลม(Airbag) 2 ใบ
+- เครื่องเสียงเดิมจากศูนย์ จอDVD ระบบสัมผัส AUX USB
+- บลูทูธ
+- ล้อแม็กซ์ ขอบ16" พร้อมยางใหม่ ทั้ง 4 เส้น
+- ไฟตัดหมอก / ไฟเลี้ยวกระจกมองข้าง
+- กุญแจรีโมท / กันขโมย
+- เบาะผ้าสีเทาใหม่สะอาด ไม่ขาดไม่ย่น
+- แม็กไลเนอร์
+- กันชนท้าย
+- กุญแจสำรอง อุปกรณ์ติดรถครบ`;
+
 const DEALER_INFO = {
   brandName: 'MATUROD CAR CENTER',
   shopName: 'มธุรส รถมือสอง',
@@ -167,7 +181,7 @@ const INITIAL_CARS: Car[] = [
     fuel: 'ดีเซล',
     plate: 'กข 1234 กทม.',
     status: 'available',
-    note: 'รถสวยเดิมพร้อมใช้งาน ช่วงล่างแน่น ตรวจเช็กครบ',
+    note: CAR_DETAILS_TEMPLATE,
     image_url: '',
     images: [],
   },
@@ -215,17 +229,27 @@ function getCarImages(car: Car): string[] {
   let list: string[] = [];
 
   if (Array.isArray(car.images)) {
-    list = car.images.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+    list = car.images.filter(
+      (item): item is string => typeof item === 'string' && item.trim().length > 0
+    );
   } else if (typeof car.images === 'string' && car.images.trim()) {
     try {
       const parsed = JSON.parse(car.images);
       if (Array.isArray(parsed)) {
-        list = parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+        list = parsed.filter(
+          (item): item is string => typeof item === 'string' && item.trim().length > 0
+        );
       } else {
-        list = car.images.split(',').map((s) => s.trim()).filter(Boolean);
+        list = car.images
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
       }
     } catch {
-      list = car.images.split(',').map((s) => s.trim()).filter(Boolean);
+      list = car.images
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
     }
   }
 
@@ -238,7 +262,11 @@ function getCarImages(car: Car): string[] {
   return list;
 }
 
-function compressImageFile(file: File, maxDimension = 1200, quality = 0.78): Promise<string> {
+function compressImageFile(
+  file: File,
+  maxDimension = 1200,
+  quality = 0.78
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -406,7 +434,9 @@ export default function CarStockPage() {
 
   const [selectedCar, setSelectedCar] = useState<Car | null>(null);
   const [modalImageIndex, setModalImageIndex] = useState(0);
-  const [cardImageIndexes, setCardImageIndexes] = useState<Record<string, number>>({});
+  const [cardImageIndexes, setCardImageIndexes] = useState<
+    Record<string, number>
+  >({});
   const [showPromoModal, setShowPromoModal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedBooking, setCopiedBooking] = useState(false);
@@ -418,7 +448,9 @@ export default function CarStockPage() {
   const [visitSlot, setVisitSlot] = useState<string>(VISIT_TIME_SLOTS[0]);
   const [salesPerson, setSalesPerson] = useState<string>('แบงค์ (082-853-3440)');
   const [bookingNote, setBookingNote] = useState('');
-  const [bookingSubmittedText, setBookingSubmittedText] = useState<string | null>(null);
+  const [bookingSubmittedText, setBookingSubmittedText] = useState<string | null>(
+    null
+  );
 
   const [modalDownPayment, setModalDownPayment] = useState<string>('0');
   const [modalMonths, setModalMonths] = useState<number>(72);
@@ -442,7 +474,7 @@ export default function CarStockPage() {
   const [fuelInput, setFuelInput] = useState('เบนซิน');
   const [plateInput, setPlateInput] = useState('');
   const [statusInput, setStatusInput] = useState<CarStatus>('available');
-  const [noteInput, setNoteInput] = useState('');
+  const [noteInput, setNoteInput] = useState(CAR_DETAILS_TEMPLATE);
   const [imageListInput, setImageListInput] = useState<string[]>([]);
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState('');
@@ -560,7 +592,12 @@ export default function CarStockPage() {
 
   const modalFinanceResult = useMemo(() => {
     if (!selectedCar)
-      return { loanAmount: 0, totalInterest: 0, monthlyBeforeVat: 0, monthly: 0 };
+      return {
+        loanAmount: 0,
+        totalInterest: 0,
+        monthlyBeforeVat: 0,
+        monthly: 0,
+      };
     return calculateInstallment(
       selectedCar.price || 0,
       Number(modalDownPayment) || 0,
@@ -881,7 +918,9 @@ export default function CarStockPage() {
     setEditImageError('');
   }
 
-  async function handlePromoImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handlePromoImageFileChange(
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
     const file = e.target.files?.[0];
     if (!file || !file.type.startsWith('image/')) return;
     const compressed = await compressImageFile(file, 1000, 0.8);
@@ -931,7 +970,7 @@ export default function CarStockPage() {
     setPriceInput('');
     setInstallmentInput('');
     setPlateInput('');
-    setNoteInput('');
+    setNoteInput(CAR_DETAILS_TEMPLATE);
     setImageListInput([]);
     setImageError('');
     setStatusInput('available');
@@ -1565,16 +1604,25 @@ export default function CarStockPage() {
                   )}
                 </div>
 
-                <div className="sm:col-span-2 lg:col-span-4">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    หมายเหตุเพิ่มเติม
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="เช่น มือเดียวป้ายแดง รถสวยเดิมพร้อมใช้งาน"
+                <div className="sm:col-span-2 lg:col-span-4 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-xs font-bold text-slate-700">
+                      หมายเหตุเพิ่มเติม / รายละเอียดรถยนต์ (Car Details)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setNoteInput(CAR_DETAILS_TEMPLATE)}
+                      className="px-2.5 py-1 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-950 text-[11px] font-bold cursor-pointer transition"
+                    >
+                      + ใส่เทมเพลตรายละเอียดรถ (ขึ้นบรรทัดใหม่)
+                    </button>
+                  </div>
+                  <textarea
+                    rows={10}
+                    placeholder={CAR_DETAILS_TEMPLATE}
                     value={noteInput}
                     onChange={(e) => setNoteInput(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                    className="w-full px-4 py-3 rounded-2xl border border-slate-300 text-sm leading-relaxed whitespace-pre-wrap resize-y min-h-[210px]"
                   />
                 </div>
 
@@ -1986,7 +2034,7 @@ export default function CarStockPage() {
                         </div>
 
                         {car.note && (
-                          <p className="text-xs text-slate-600 line-clamp-2">
+                          <p className="text-xs text-slate-600 whitespace-pre-line line-clamp-4 leading-relaxed">
                             {car.note}
                           </p>
                         )}
@@ -2307,7 +2355,7 @@ export default function CarStockPage() {
         >
           <form
             onSubmit={handleSaveEditedCar}
-            className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl border border-purple-200 my-8"
+            className="bg-white rounded-2xl max-w-3xl w-full p-6 space-y-4 shadow-2xl border border-purple-200 my-8"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -2514,7 +2562,9 @@ export default function CarStockPage() {
                     onClick={() => editFileInputRef.current?.click()}
                     className="px-3.5 py-2 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-xs font-bold cursor-pointer disabled:opacity-50"
                   >
-                    {editImageLoading ? 'กำลังโหลดรูป...' : '+ เพิ่มรูปเพิ่ม (เลือกได้หลายรูป)'}
+                    {editImageLoading
+                      ? 'กำลังโหลดรูป...'
+                      : '+ เพิ่มรูปเพิ่ม (เลือกได้หลายรูป)'}
                   </button>
                   {editImages.length > 0 && (
                     <button
@@ -2559,15 +2609,25 @@ export default function CarStockPage() {
                 )}
               </div>
 
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  หมายเหตุเพิ่มเติม
-                </label>
-                <input
-                  type="text"
+              <div className="sm:col-span-2 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-bold text-slate-700">
+                    หมายเหตุเพิ่มเติม / รายละเอียดรถยนต์ (Car Details)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setEditNote(CAR_DETAILS_TEMPLATE)}
+                    className="px-2.5 py-1 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-950 text-[11px] font-bold cursor-pointer transition"
+                  >
+                    + ใส่เทมเพลตรายละเอียดรถ (ขึ้นบรรทัดใหม่)
+                  </button>
+                </div>
+                <textarea
+                  rows={12}
+                  placeholder={CAR_DETAILS_TEMPLATE}
                   value={editNote}
                   onChange={(e) => setEditNote(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  className="w-full px-4 py-3 rounded-2xl border border-slate-300 text-sm leading-relaxed whitespace-pre-wrap resize-y min-h-[240px]"
                 />
               </div>
             </div>
@@ -2873,9 +2933,12 @@ export default function CarStockPage() {
                       <strong>ทะเบียน:</strong> {selectedCar.plate}
                     </p>
                     {selectedCar.note && (
-                      <p className="col-span-2 sm:col-span-3 pt-1 border-t border-purple-100">
-                        <strong>รายละเอียดเพิ่มเติม:</strong> {selectedCar.note}
-                      </p>
+                      <div className="col-span-2 sm:col-span-3 pt-2 border-t border-purple-100 space-y-1">
+                        <strong className="block">รายละเอียดเพิ่มเติม:</strong>
+                        <p className="whitespace-pre-line leading-relaxed text-slate-800">
+                          {selectedCar.note}
+                        </p>
+                      </div>
                     )}
                   </div>
 
@@ -3017,7 +3080,9 @@ export default function CarStockPage() {
                     <div className="flex items-baseline justify-between gap-2 border-b border-slate-100 pb-2">
                       <div>
                         <p className="font-bold text-purple-800">
-                          {selectedCar.car_code ? `[${selectedCar.car_code}] ` : ''}
+                          {selectedCar.car_code
+                            ? `[${selectedCar.car_code}] `
+                            : ''}
                           {selectedCar.brand} - ปี {selectedCar.year}
                         </p>
                         <p className="text-sm font-extrabold text-slate-950">
@@ -3058,9 +3123,12 @@ export default function CarStockPage() {
                         <strong>ทะเบียน:</strong> {selectedCar.plate}
                       </p>
                       {selectedCar.note && (
-                        <p className="col-span-2 pt-1 border-t border-slate-100">
-                          <strong>หมายเหตุ:</strong> {selectedCar.note}
-                        </p>
+                        <div className="col-span-2 pt-1.5 border-t border-slate-100 space-y-1">
+                          <strong className="block">หมายเหตุ:</strong>
+                          <p className="whitespace-pre-line leading-relaxed text-slate-800">
+                            {selectedCar.note}
+                          </p>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -3078,7 +3146,8 @@ export default function CarStockPage() {
                       นัดหมายเข้ามาดูรถคันนี้
                     </h3>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      จองคิวดูรถล่วงหน้าที่ {DEALER_INFO.shopName} ({DEALER_INFO.openHours})
+                      จองคิวดูรถล่วงหน้าที่ {DEALER_INFO.shopName} (
+                      {DEALER_INFO.openHours})
                     </p>
                   </div>
 
@@ -3229,13 +3298,15 @@ export default function CarStockPage() {
                       href={DEALER_INFO.phones[0].href}
                       className="px-3 py-1.5 rounded-lg bg-amber-200 hover:bg-amber-300 text-purple-950 font-extrabold"
                     >
-                      โทร {DEALER_INFO.phones[0].display} ({DEALER_INFO.phones[0].name})
+                      โทร {DEALER_INFO.phones[0].display} (
+                      {DEALER_INFO.phones[0].name})
                     </a>
                     <a
                       href={DEALER_INFO.phones[1].href}
                       className="px-3 py-1.5 rounded-lg bg-amber-200 hover:bg-amber-300 text-purple-950 font-extrabold"
                     >
-                      โทร {DEALER_INFO.phones[1].display} ({DEALER_INFO.phones[1].name})
+                      โทร {DEALER_INFO.phones[1].display} (
+                      {DEALER_INFO.phones[1].name})
                     </a>
                   </div>
                 </div>
