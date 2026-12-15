@@ -301,7 +301,6 @@ export default function CarStockPage() {
     }
   }, [cars, isLoaded]);
 
-  // รีเซ็ตค่าเงินดาวน์เมื่อเปิดดูรถคันใหม่
   useEffect(() => {
     if (selectedCar) {
       setModalDownPayment('0');
@@ -858,14 +857,15 @@ export default function CarStockPage() {
           </section>
         )}
 
-        {/* กล่องค้นหาตามประเภทรถและเรทผ่อน + ค้นหาจากรหัสรถหรือทะเบียน */}
-        <section className="space-y-3">
+        {/* กรอบค้นหา 2 อันวางคู่กันซ้าย-ขวา (บนจอใหญ่) */}
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          {/* กรอบที่ 1: ค้นหาตามประเภทรถและเรทผ่อน */}
           <form
             onSubmit={handleApplyTypeAndBudgetSearch}
-            className="bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white rounded-2xl p-5 sm:p-6 shadow-md border-l-4 border-amber-400 space-y-4"
+            className="bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white rounded-2xl p-5 shadow-md border-l-4 border-amber-400 space-y-3.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base sm:text-lg font-extrabold text-white">
+              <h2 className="text-base font-extrabold text-white">
                 ค้นหาตามประเภทรถและเรทผ่อน
               </h2>
               {hasActiveFilters && (
@@ -874,17 +874,17 @@ export default function CarStockPage() {
                   onClick={handleResetAllFilters}
                   className="text-xs text-amber-300 hover:text-amber-200 underline cursor-pointer"
                 >
-                  ล้างตัวกรองทั้งหมด
+                  ล้างตัวกรอง
                 </button>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <select
                 value={draftBodyType}
                 onChange={(e) => setDraftBodyType(e.target.value)}
                 aria-label="ประเภทรถ"
-                className="w-full px-4 py-3 rounded-xl bg-white text-slate-900 text-sm font-medium border-2 border-transparent focus:border-amber-400 focus:outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border-2 border-transparent focus:border-amber-400 focus:outline-none"
               >
                 <option value="all">ประเภทรถ (ทั้งหมด)</option>
                 {BODY_TYPES.map((type) => (
@@ -898,7 +898,7 @@ export default function CarStockPage() {
                 value={draftBudget}
                 onChange={(e) => setDraftBudget(e.target.value)}
                 aria-label="งบประมาณ"
-                className="w-full px-4 py-3 rounded-xl bg-white text-slate-900 text-sm font-medium border-2 border-transparent focus:border-amber-400 focus:outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border-2 border-transparent focus:border-amber-400 focus:outline-none"
               >
                 {BUDGET_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -912,22 +912,20 @@ export default function CarStockPage() {
               <button
                 type="button"
                 onClick={() => setShowAdvancedSearch((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-300 hover:text-amber-200 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 hover:text-amber-200 transition cursor-pointer"
               >
                 <span>ค้นหาขั้นสูง</span>
-                <span className="text-xs">
-                  {showAdvancedSearch ? '▲' : '▼'}
-                </span>
+                <span>{showAdvancedSearch ? '▲' : '▼'}</span>
               </button>
             </div>
 
             {showAdvancedSearch && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-purple-800/80">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-purple-800/80">
                 <select
                   value={draftBrand}
                   onChange={(e) => setDraftBrand(e.target.value)}
                   aria-label="ยี่ห้อรถ"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium"
+                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium"
                 >
                   <option value="all">ทุกยี่ห้อ</option>
                   {brands.map((b) => (
@@ -941,7 +939,7 @@ export default function CarStockPage() {
                   value={draftInstallment}
                   onChange={(e) => setDraftInstallment(e.target.value)}
                   aria-label="เรทผ่อนต่อเดือน"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium"
+                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium"
                 >
                   {INSTALLMENT_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -956,7 +954,7 @@ export default function CarStockPage() {
                     setDraftStatus(e.target.value as 'all' | CarStatus)
                   }
                   aria-label="สถานะรถ"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium"
+                  className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium"
                 >
                   <option value="all">ทุกสถานะ</option>
                   <option value="available">พร้อมขาย</option>
@@ -968,16 +966,17 @@ export default function CarStockPage() {
 
             <button
               type="submit"
-              className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
             >
               <span aria-hidden="true">🔍</span>
               <span>ค้นหา</span>
             </button>
           </form>
 
+          {/* กรอบที่ 2: ค้นหาจากรหัสรถหรือทะเบียน */}
           <form
             onSubmit={handleApplyCodeOrPlateSearch}
-            className="bg-purple-900/90 text-white rounded-2xl p-5 shadow-sm border border-purple-800 space-y-3"
+            className="bg-gradient-to-br from-purple-900 via-purple-950 to-purple-900 text-white rounded-2xl p-5 shadow-md border border-purple-800 space-y-3.5"
           >
             <label
               htmlFor="search-code-plate"
@@ -985,22 +984,27 @@ export default function CarStockPage() {
             >
               ค้นหาจากรหัสรถหรือทะเบียน
             </label>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <input
-                id="search-code-plate"
-                type="text"
-                placeholder="กรอกรหัสรถ (เช่น MT-001) เลขทะเบียน หรือรุ่นรถ..."
-                value={draftCodeOrPlate}
-                onChange={(e) => setDraftCodeOrPlate(e.target.value)}
-                className="flex-1 px-4 py-3 rounded-xl bg-white text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-400"
-              />
-              <button
-                type="submit"
-                className="sm:w-44 py-3 px-6 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 font-extrabold text-sm transition cursor-pointer shrink-0"
-              >
-                ค้นหา
-              </button>
-            </div>
+
+            <input
+              id="search-code-plate"
+              type="text"
+              placeholder="กรอกรหัสรถ (เช่น MT-001) เลขทะเบียน หรือรุ่นรถ..."
+              value={draftCodeOrPlate}
+              onChange={(e) => setDraftCodeOrPlate(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-400"
+            />
+
+            <p className="text-xs text-purple-200">
+              ค้นหาด่วนได้ทั้งรหัสประจำรถ ป้ายทะเบียน ยี่ห้อ หรือสีรถ
+            </p>
+
+            <button
+              type="submit"
+              className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+            >
+              <span aria-hidden="true">🔍</span>
+              <span>ค้นหา</span>
+            </button>
           </form>
         </section>
 
@@ -1408,7 +1412,6 @@ export default function CarStockPage() {
               )}
             </div>
 
-            {/* ส่วนคำนวณค่างวดเฉพาะรถคันนี้ */}
             {selectedCar.price > 0 && (
               <div className="bg-purple-50/80 border border-purple-200 rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
