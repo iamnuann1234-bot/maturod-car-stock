@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createClient } from '@supabase/supabase-js';
 
 type CarStatus = 'available' | 'reserved' | 'sold';
 
@@ -34,11 +35,18 @@ interface PromoConfig {
   imageUrl: string;
 }
 
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+const supabaseKey =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  '';
+const supabase =
+  supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+
 const ADMIN_PASSCODE =
   process.env.NEXT_PUBLIC_ADMIN_PASSCODE || 'maturod2026';
 const AUTH_STORAGE_KEY = 'maturod_stock_admin_auth_v1';
 const LOCAL_CARS_STORAGE_KEY = 'maturod_car_stock_items_v1';
-const LOCAL_PROMO_STORAGE_KEY = 'maturod_promo_config_v1';
 
 const CAR_DETAILS_TEMPLATE = `🚩 รายละเอียดรถยนต์ (Car Details)
 - กระจกไฟฟ้า / ปรับไฟฟ้า
@@ -165,66 +173,6 @@ const GUARANTEE_ITEMS = [
   },
 ];
 
-const INITIAL_CARS: Car[] = [
-  {
-    id: 'car-1',
-    car_code: 'MT-001',
-    body_type: 'รถกระบะ',
-    brand: 'CHEVROLET',
-    model: 'ALL NEW COLORADO 2.5',
-    year: 2019,
-    color: 'เทาเมทัลลิก',
-    mileage: 68000,
-    price: 359000,
-    monthly_installment: 6900,
-    transmission: 'เกียร์ธรรมดา 6 สปีด',
-    fuel: 'ดีเซล',
-    plate: 'กข 1234 กทม.',
-    status: 'available',
-    note: CAR_DETAILS_TEMPLATE,
-    image_url: '',
-    images: [],
-  },
-  {
-    id: 'car-2',
-    car_code: 'MT-002',
-    body_type: 'รถเก๋ง 4 ประตู',
-    brand: 'Toyota',
-    model: 'Yaris ATIV 1.2 Sport',
-    year: 2021,
-    color: 'เทาเมทัลลิก',
-    mileage: 58000,
-    price: 389000,
-    monthly_installment: 7200,
-    transmission: 'เกียร์ออโต้ CVT',
-    fuel: 'เบนซิน',
-    plate: 'ฆง 5678 กทม.',
-    status: 'reserved',
-    note: 'จัดไฟแนนซ์ง่าย ฟรีดาวน์ตามเงื่อนไข',
-    image_url: '',
-    images: [],
-  },
-  {
-    id: 'car-3',
-    car_code: 'MT-003',
-    body_type: 'รถกระบะ',
-    brand: 'Isuzu',
-    model: 'D-Max Cab4 1.9 S',
-    year: 2020,
-    color: 'บรอนซ์เงิน',
-    mileage: 79000,
-    price: 499000,
-    monthly_installment: 9300,
-    transmission: 'เกียร์ธรรมดา 6 สปีด',
-    fuel: 'ดีเซล',
-    plate: 'ญจ 9012 กทม.',
-    status: 'sold',
-    note: 'ส่งมอบรถเรียบร้อยแล้ว',
-    image_url: '',
-    images: [],
-  },
-];
-
 function getCarImages(car: Car): string[] {
   let list: string[] = [];
 
@@ -264,8 +212,8 @@ function getCarImages(car: Car): string[] {
 
 function compressImageFile(
   file: File,
-  maxDimension = 1200,
-  quality = 0.78
+  maxDimension = 1000,
+  quality = 0.72
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -405,12 +353,15 @@ function PhoneIcon({ className = 'w-4 h-4 shrink-0' }: { className?: string }) {
 }
 
 export default function CarStockPage() {
-  const [cars, setCars] = useState<Car[]>(INITIAL_CARS);
+  const [cars, setCars] = useState<Car[]>([]);
   const [promo, setPromo] = useState<PromoConfig>(DEFAULT_PROMO);
   const [promoImgBroken, setPromoImgBroken] = useState(false);
   const [promoSavedNotice, setPromoSavedNotice] = useState(false);
-  const [storageWarning, setStorageWarning] = useState('');
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [dbError, setDbError] = useState('');
+  const [dbSyncNotice, setDbSyncNotice] = useState('');
+  const [isLoadingCars, setIsLoadingCars] = useState(true);
+  const [isSavingDb, setIsSavingDb] = useState(false);
+  const [localBackupCount, setLocalBackupCount] = useState(0);
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [showPasscodeModal, setShowPasscodeModal] = useState(false);
@@ -506,6 +457,58 @@ export default function CarStockPage() {
   const guaranteeSectionRef = useRef<HTMLElement | null>(null);
   const locationSectionRef = useRef<HTMLElement | null>(null);
 
+  async function fetchAllFromSupabase() {
+    if (!supabase) {
+      setDbError(
+        'ยังไม่ได้ตั้งค่า NEXT_PUBLIC_SUPABASE_URL และ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ในระบบ'
+      );
+      setIsLoadingCars(false);
+      return;
+    }
+
+    setIsLoadingCars(true);
+    setDbError('');
+
+    try {
+      const { data: carsData, error: carsErr } = await supabase
+        .from('cars')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (carsErr) {
+        setDbError(`โหลดข้อมูลรถจาก Supabase ไม่สำเร็จ: ${carsErr.message}`);
+      } else if (Array.isArray(carsData)) {
+        setCars(carsData as Car[]);
+      }
+
+      const { data: promoData } = await supabase
+        .from('promo_config')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle();
+
+      if (promoData) {
+        setPromo({
+          sideLabel: promoData.side_label || DEFAULT_PROMO.sideLabel,
+          headline: promoData.headline || DEFAULT_PROMO.headline,
+          title: promoData.title || DEFAULT_PROMO.title,
+          description: promoData.description || DEFAULT_PROMO.description,
+          perks: Array.isArray(promoData.perks)
+            ? promoData.perks
+            : DEFAULT_PROMO.perks,
+          imageUrl:
+            promoData.image_url !== null && promoData.image_url !== undefined
+              ? promoData.image_url
+              : DEFAULT_PROMO.imageUrl,
+        });
+      }
+    } catch {
+      setDbError('เกิดข้อผิดพลาดขณะเชื่อมต่อฐานข้อมูล Supabase');
+    } finally {
+      setIsLoadingCars(false);
+    }
+  }
+
   useEffect(() => {
     setVisitDate(getDefaultVisitDate());
     try {
@@ -514,48 +517,67 @@ export default function CarStockPage() {
         setIsAdmin(true);
       }
 
-      const savedCars = window.localStorage.getItem(LOCAL_CARS_STORAGE_KEY);
-      if (savedCars) {
-        const parsed = JSON.parse(savedCars);
+      const oldLocalCars = window.localStorage.getItem(LOCAL_CARS_STORAGE_KEY);
+      if (oldLocalCars) {
+        const parsed = JSON.parse(oldLocalCars);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setCars(parsed);
-        }
-      }
-
-      const savedPromo = window.localStorage.getItem(LOCAL_PROMO_STORAGE_KEY);
-      if (savedPromo) {
-        const parsedPromo = JSON.parse(savedPromo);
-        if (parsedPromo && typeof parsedPromo === 'object') {
-          setPromo((prev) => ({ ...prev, ...parsedPromo }));
+          setLocalBackupCount(parsed.length);
         }
       }
     } catch {
       // ignore storage errors
-    } finally {
-      setIsLoaded(true);
     }
+
+    fetchAllFromSupabase();
   }, []);
 
-  useEffect(() => {
-    if (!isLoaded) return;
+  async function handleMigrateLocalCarsToSupabase() {
+    if (!supabase) return;
     try {
-      window.localStorage.setItem(LOCAL_CARS_STORAGE_KEY, JSON.stringify(cars));
-      setStorageWarning('');
-    } catch {
-      setStorageWarning(
-        'พื้นที่เก็บข้อมูลในเบราว์เซอร์เต็ม แนะนำให้ลบคันที่ขายแล้วออกหรือลดจำนวนรูปต่อคัน'
-      );
-    }
-  }, [cars, isLoaded]);
+      const oldLocalCars = window.localStorage.getItem(LOCAL_CARS_STORAGE_KEY);
+      if (!oldLocalCars) return;
+      const parsed = JSON.parse(oldLocalCars);
+      if (!Array.isArray(parsed) || parsed.length === 0) return;
 
-  useEffect(() => {
-    if (!isLoaded) return;
-    try {
-      window.localStorage.setItem(LOCAL_PROMO_STORAGE_KEY, JSON.stringify(promo));
+      setIsSavingDb(true);
+      setDbError('');
+
+      const rows = parsed.map((c: Car) => ({
+        id: c.id || `car-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        car_code: c.car_code || null,
+        body_type: c.body_type || BODY_TYPES[0],
+        brand: c.brand || 'ไม่ระบุยี่ห้อ',
+        model: c.model || 'ไม่ระบุรุ่น',
+        year: Number(c.year) || 2023,
+        color: c.color || 'ไม่ระบุสี',
+        mileage: Number(c.mileage) || 0,
+        price: Number(c.price) || 0,
+        monthly_installment: c.monthly_installment || null,
+        transmission: c.transmission || 'เกียร์ออโต้',
+        fuel: c.fuel || 'เบนซิน',
+        plate: c.plate || 'รอจดทะเบียน',
+        status: c.status || 'available',
+        note: c.note || null,
+        image_url: getCarImages(c)[0] || null,
+        images: getCarImages(c),
+        created_at: c.created_at || new Date().toISOString(),
+      }));
+
+      const { error } = await supabase.from('cars').upsert(rows);
+      if (error) {
+        setDbError(`ซิงก์ข้อมูลขึ้น Supabase ไม่สำเร็จ: ${error.message}`);
+      } else {
+        setDbSyncNotice(
+          `อัปโหลดรถจากเครื่องนี้ขึ้น Supabase สำเร็จ ${rows.length} คัน! เปิดเครื่องอื่นดูได้ทันที`
+        );
+        await fetchAllFromSupabase();
+      }
     } catch {
-      // ignore storage errors
+      setDbError('ไม่สามารถอ่านข้อมูลเก่าในเครื่องได้');
+    } finally {
+      setIsSavingDb(false);
     }
-  }, [promo, isLoaded]);
+  }
 
   function openCarDetail(car: Car, startIndex = 0) {
     setSelectedCar(car);
@@ -800,7 +822,7 @@ export default function CarStockPage() {
     try {
       const compressedList: string[] = [];
       for (const file of imageFiles) {
-        const compressed = await compressImageFile(file, 1200, 0.78);
+        const compressed = await compressImageFile(file, 1000, 0.72);
         compressedList.push(compressed);
       }
       onSuccess(compressedList);
@@ -881,10 +903,13 @@ export default function CarStockPage() {
     setEditImages((prev) => prev.filter((_, idx) => idx !== index));
   }
 
-  function handleSaveEditedCar(e: React.FormEvent) {
+  async function handleSaveEditedCar(e: React.FormEvent) {
     e.preventDefault();
-    if (!isAdmin || !editingCarId) return;
+    if (!isAdmin || !editingCarId || !supabase) return;
     if (!editBrand.trim() || !editModel.trim()) return;
+
+    setIsSavingDb(true);
+    setDbError('');
 
     const updatedCar: Car = {
       id: editingCarId,
@@ -906,6 +931,35 @@ export default function CarStockPage() {
       images: editImages,
     };
 
+    const { error } = await supabase
+      .from('cars')
+      .update({
+        car_code: updatedCar.car_code || null,
+        body_type: updatedCar.body_type,
+        brand: updatedCar.brand,
+        model: updatedCar.model,
+        year: updatedCar.year,
+        color: updatedCar.color,
+        mileage: updatedCar.mileage,
+        price: updatedCar.price,
+        monthly_installment: updatedCar.monthly_installment,
+        transmission: updatedCar.transmission,
+        fuel: updatedCar.fuel,
+        plate: updatedCar.plate,
+        status: updatedCar.status,
+        note: updatedCar.note,
+        image_url: updatedCar.image_url,
+        images: updatedCar.images,
+      })
+      .eq('id', editingCarId);
+
+    setIsSavingDb(false);
+
+    if (error) {
+      setDbError(`บันทึกการแก้ไขขึ้น Supabase ไม่สำเร็จ: ${error.message}`);
+      return;
+    }
+
     setCars((prev) =>
       prev.map((item) =>
         item.id === editingCarId ? { ...item, ...updatedCar } : item
@@ -914,8 +968,35 @@ export default function CarStockPage() {
     if (selectedCar?.id === editingCarId) {
       setSelectedCar((prev) => (prev ? { ...prev, ...updatedCar } : null));
     }
+    setDbSyncNotice('บันทึกการแก้ไขขึ้น Supabase เรียบร้อยแล้ว ทุกเครื่องเห็นตรงกัน!');
     setEditingCarId(null);
     setEditImageError('');
+  }
+
+  async function handleSavePromoToSupabase() {
+    if (!supabase) return;
+    setIsSavingDb(true);
+    setDbError('');
+
+    const { error } = await supabase.from('promo_config').upsert({
+      id: 1,
+      side_label: promo.sideLabel,
+      headline: promo.headline,
+      title: promo.title,
+      description: promo.description,
+      perks: promo.perks,
+      image_url: promo.imageUrl,
+    });
+
+    setIsSavingDb(false);
+
+    if (error) {
+      setDbError(`บันทึกโปรโมชันขึ้น Supabase ไม่สำเร็จ: ${error.message}`);
+      return;
+    }
+
+    setPromoSavedNotice(true);
+    setTimeout(() => setPromoSavedNotice(false), 3000);
   }
 
   async function handlePromoImageFileChange(
@@ -923,17 +1004,33 @@ export default function CarStockPage() {
   ) {
     const file = e.target.files?.[0];
     if (!file || !file.type.startsWith('image/')) return;
-    const compressed = await compressImageFile(file, 1000, 0.8);
-    setPromo((prev) => ({ ...prev, imageUrl: compressed }));
+    const compressed = await compressImageFile(file, 900, 0.78);
+    const nextPromo = { ...promo, imageUrl: compressed };
+    setPromo(nextPromo);
     setPromoImgBroken(false);
-    setPromoSavedNotice(true);
-    setTimeout(() => setPromoSavedNotice(false), 2500);
+
+    if (supabase) {
+      await supabase.from('promo_config').upsert({
+        id: 1,
+        side_label: nextPromo.sideLabel,
+        headline: nextPromo.headline,
+        title: nextPromo.title,
+        description: nextPromo.description,
+        perks: nextPromo.perks,
+        image_url: nextPromo.imageUrl,
+      });
+      setPromoSavedNotice(true);
+      setTimeout(() => setPromoSavedNotice(false), 3000);
+    }
   }
 
-  function handleAddCar(e: React.FormEvent) {
+  async function handleAddCar(e: React.FormEvent) {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!isAdmin || !supabase) return;
     if (!brandInput.trim() || !modelInput.trim()) return;
+
+    setIsSavingDb(true);
+    setDbError('');
 
     const autoCode =
       carCodeInput.trim() ||
@@ -960,7 +1057,38 @@ export default function CarStockPage() {
       created_at: new Date().toISOString(),
     };
 
+    const { error } = await supabase.from('cars').insert({
+      id: newCar.id,
+      car_code: newCar.car_code || null,
+      body_type: newCar.body_type,
+      brand: newCar.brand,
+      model: newCar.model,
+      year: newCar.year,
+      color: newCar.color,
+      mileage: newCar.mileage,
+      price: newCar.price,
+      monthly_installment: newCar.monthly_installment,
+      transmission: newCar.transmission,
+      fuel: newCar.fuel,
+      plate: newCar.plate,
+      status: newCar.status,
+      note: newCar.note,
+      image_url: newCar.image_url,
+      images: newCar.images,
+      created_at: newCar.created_at,
+    });
+
+    setIsSavingDb(false);
+
+    if (error) {
+      setDbError(`เพิ่มรถลง Supabase ไม่สำเร็จ: ${error.message}`);
+      return;
+    }
+
     setCars((prev) => [newCar, ...prev]);
+    setDbSyncNotice(
+      `เพิ่มรถ ${newCar.brand} ${newCar.model} ขึ้น Supabase เรียบร้อยแล้ว!`
+    );
     setCarCodeInput('');
     setBodyTypeInput(BODY_TYPES[0]);
     setBrandInput('');
@@ -979,8 +1107,18 @@ export default function CarStockPage() {
     }
   }
 
-  function handleStatusChange(id: string, nextStatus: CarStatus) {
-    if (!isAdmin) return;
+  async function handleStatusChange(id: string, nextStatus: CarStatus) {
+    if (!isAdmin || !supabase) return;
+    const { error } = await supabase
+      .from('cars')
+      .update({ status: nextStatus })
+      .eq('id', id);
+
+    if (error) {
+      setDbError(`อัปเดตสถานะไม่สำเร็จ: ${error.message}`);
+      return;
+    }
+
     setCars((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, status: nextStatus } : item
@@ -991,8 +1129,15 @@ export default function CarStockPage() {
     }
   }
 
-  function handleDeleteCar(id: string) {
-    if (!isAdmin) return;
+  async function handleDeleteCar(id: string) {
+    if (!isAdmin || !supabase) return;
+    const { error } = await supabase.from('cars').delete().eq('id', id);
+
+    if (error) {
+      setDbError(`ลบรายการไม่สำเร็จ: ${error.message}`);
+      return;
+    }
+
     setCars((prev) => prev.filter((item) => item.id !== id));
     if (selectedCar?.id === id) {
       setSelectedCar(null);
@@ -1067,7 +1212,7 @@ export default function CarStockPage() {
                 </p>
                 {isAdmin ? (
                   <span className="text-[11px] bg-emerald-400/20 text-emerald-200 border border-emerald-300/50 px-2.5 py-0.5 rounded-full font-bold">
-                    โหมดจัดการสต๊อก (แสดงครบทุกสถานะ)
+                    โหมดจัดการสต๊อก (เชื่อม Supabase ออนไลน์)
                   </span>
                 ) : (
                   <span className="text-[11px] bg-amber-400/15 text-amber-200 border border-amber-300/40 px-2.5 py-0.5 rounded-full font-bold">
@@ -1190,24 +1335,58 @@ export default function CarStockPage() {
       </header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
+        {dbError && (
+          <div className="bg-rose-50 border border-rose-300 text-rose-800 px-4 py-3 rounded-2xl text-xs font-bold">
+            {dbError}
+          </div>
+        )}
+
         {isAdmin && (
           <section className="space-y-4">
-            <div className="flex items-center justify-between bg-purple-950 text-white px-4 py-3 rounded-2xl border border-amber-400/50">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-purple-950 text-white px-4 py-3 rounded-2xl border border-amber-400/50">
               <p className="text-xs sm:text-sm font-bold text-amber-300">
-                กำลังเปิดใช้งานโหมดจัดการสต๊อก และโปรโมชัน
+                โหมดจัดการสต๊อกออนไลน์ (บันทึกตรงเข้า Supabase ทุกเครื่องเห็นตรงกันทันที)
               </p>
-              <button
-                type="button"
-                onClick={handleToggleAdminButton}
-                className="px-3 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-purple-950 text-xs font-extrabold cursor-pointer"
-              >
-                ล็อกสิทธิ์แก้ไข
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={fetchAllFromSupabase}
+                  className="px-3 py-1.5 rounded-xl bg-purple-800 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  รีเฟรชข้อมูลล่าสุด
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleAdminButton}
+                  className="px-3 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-purple-950 text-xs font-extrabold cursor-pointer"
+                >
+                  ล็อกสิทธิ์แก้ไข
+                </button>
+              </div>
             </div>
 
-            {storageWarning && (
-              <div className="bg-rose-50 border border-rose-300 text-rose-800 px-4 py-3 rounded-2xl text-xs font-bold">
-                {storageWarning}
+            {dbSyncNotice && (
+              <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 px-4 py-3 rounded-2xl text-xs font-bold">
+                {dbSyncNotice}
+              </div>
+            )}
+
+            {localBackupCount > 0 && cars.length === 0 && (
+              <div className="bg-amber-50 border border-amber-300 text-purple-950 px-4 py-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs font-bold">
+                  ตรวจพบข้อมูลรถเดิมที่บันทึกค้างไว้ในเครื่องนี้ {localBackupCount} คัน
+                  กดปุ่มด้านขวาเพื่อส่งขึ้นฐานข้อมูลกลาง Supabase ให้เครื่องอื่นเห็นด้วยได้เลย
+                </p>
+                <button
+                  type="button"
+                  disabled={isSavingDb}
+                  onClick={handleMigrateLocalCarsToSupabase}
+                  className="px-4 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  {isSavingDb
+                    ? 'กำลังซิงก์ข้อมูล...'
+                    : `ซิงก์รถ ${localBackupCount} คันขึ้น Supabase`}
+                </button>
               </div>
             )}
 
@@ -1247,14 +1426,24 @@ export default function CarStockPage() {
                     จัดการโปรโมชันและรูปของแจก
                   </h2>
                   <p className="text-xs text-slate-600">
-                    แนบรูปแก้วน้ำที่ระลึกหรือรูปแบนเนอร์โปรโมชันเพื่อให้ลูกค้ากดดูได้ทันที
+                    แนบรูปแก้วน้ำที่ระลึกหรือรูปแบนเนอร์โปรโมชันเพื่อให้ลูกค้าทุกเครื่องกดดูได้ทันที
                   </p>
                 </div>
-                {promoSavedNotice && (
-                  <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                    อัปเดตโปรโมชันแล้ว
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {promoSavedNotice && (
+                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      บันทึกโปรโมชันขึ้นออนไลน์แล้ว
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isSavingDb}
+                    onClick={handleSavePromoToSupabase}
+                    className="px-3.5 py-1.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    บันทึกข้อความโปรโมชัน
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
@@ -1343,14 +1532,14 @@ export default function CarStockPage() {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-lg font-extrabold text-purple-950">
-                    เพิ่มรถเข้าสต๊อกใหม่ (ช่องข้อมูลรถทั้งหมด)
+                    เพิ่มรถเข้าสต๊อกใหม่ (บันทึกขึ้น Supabase ทันที)
                   </h2>
                   <p className="text-xs text-slate-500">
                     ย่อขนาดรูปอัตโนมัติให้คมชัดและอัปโหลดได้ทีละหลายรูป (20+ รูป)
                   </p>
                 </div>
-                <span className="text-xs text-slate-500">
-                  บันทึกอัตโนมัติในเบราว์เซอร์นี้
+                <span className="text-xs font-bold text-emerald-700">
+                  ซิงก์ข้ามเครื่องอัตโนมัติ
                 </span>
               </div>
 
@@ -1628,9 +1817,12 @@ export default function CarStockPage() {
 
                 <button
                   type="submit"
-                  className="px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold transition cursor-pointer sm:col-span-2 lg:col-span-4"
+                  disabled={isSavingDb}
+                  className="px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold transition cursor-pointer sm:col-span-2 lg:col-span-4 disabled:opacity-50"
                 >
-                  + บันทึกรถลงสต๊อก
+                  {isSavingDb
+                    ? 'กำลังบันทึกรถขึ้น Supabase...'
+                    : '+ บันทึกรถลงสต๊อกออนไลน์'}
                 </button>
               </form>
             </div>
@@ -1821,18 +2013,28 @@ export default function CarStockPage() {
             </div>
           )}
 
-          {filteredCars.length === 0 ? (
+          {isLoadingCars ? (
+            <div className="bg-white rounded-2xl border border-purple-200 p-10 text-center space-y-2">
+              <p className="text-sm font-bold text-purple-950">
+                กำลังโหลดรายการรถล่าสุดจากฐานข้อมูล...
+              </p>
+            </div>
+          ) : filteredCars.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
               <p className="text-slate-500">
-                ไม่พบข้อมูลรถยนต์ที่ตรงกับเงื่อนไขการค้นหา
+                {visibleBaseCars.length === 0
+                  ? 'ยังไม่มีข้อมูลรถในฐานข้อมูลออนไลน์ (กด "จัดการสต๊อก" ด้านล่างเพื่อเพิ่มรถ)'
+                  : 'ไม่พบข้อมูลรถยนต์ที่ตรงกับเงื่อนไขการค้นหา'}
               </p>
-              <button
-                type="button"
-                onClick={handleResetAllFilters}
-                className="px-4 py-2 rounded-xl bg-purple-900 text-white text-xs font-bold cursor-pointer"
-              >
-                ล้างตัวกรองเพื่อดูรถทั้งหมด
-              </button>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetAllFilters}
+                  className="px-4 py-2 rounded-xl bg-purple-900 text-white text-xs font-bold cursor-pointer"
+                >
+                  ล้างตัวกรองเพื่อดูรถทั้งหมด
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -2363,7 +2565,7 @@ export default function CarStockPage() {
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-lg font-extrabold text-purple-950">
-                  แก้ไขข้อมูลรถในสต๊อก (ช่องข้อมูลรถทั้งหมด)
+                  แก้ไขข้อมูลรถในสต๊อก (อัปเดตขึ้น Supabase ทันที)
                 </h3>
                 <p className="text-xs text-slate-500">
                   อัปเดตรายละเอียด ราคา สถานะ และรูปภาพหลายรูปของรถคันนี้
@@ -2644,9 +2846,12 @@ export default function CarStockPage() {
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold cursor-pointer"
+                disabled={isSavingDb}
+                className="px-5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold cursor-pointer disabled:opacity-50"
               >
-                บันทึกการแก้ไข ({editImages.length} รูป)
+                {isSavingDb
+                  ? 'กำลังบันทึก...'
+                  : `บันทึกการแก้ไข (${editImages.length} รูป)`}
               </button>
             </div>
           </form>
