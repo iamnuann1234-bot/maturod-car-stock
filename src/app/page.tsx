@@ -6,6 +6,8 @@ type CarStatus = 'available' | 'reserved' | 'sold';
 
 interface Car {
   id: string;
+  car_code?: string;
+  body_type?: string;
   brand: string;
   model: string;
   year: number;
@@ -37,6 +39,31 @@ const DEALER_INFO = {
   lineUrl: 'https://line.me/R/ti/p/%40vti8706t',
   logoSrc: '/logo-maturod.png',
 };
+
+const BODY_TYPES = [
+  'รถเก๋ง 4 ประตู',
+  'รถแฮทช์แบ็ก 5 ประตู',
+  'รถกระบะ',
+  'รถ SUV / PPV',
+  'รถตู้ / MPV',
+  'รถสปอร์ต / อื่นๆ',
+];
+
+const BUDGET_OPTIONS = [
+  { value: 'all', label: 'งบประมาณ (ทั้งหมด)' },
+  { value: 'under-300k', label: 'ไม่เกิน 300,000 บาท' },
+  { value: '300k-500k', label: '300,000 - 500,000 บาท' },
+  { value: '500k-800k', label: '500,000 - 800,000 บาท' },
+  { value: 'over-800k', label: 'มากกว่า 800,000 บาท' },
+];
+
+const INSTALLMENT_OPTIONS = [
+  { value: 'all', label: 'เรทผ่อนต่อเดือน (ทั้งหมด)' },
+  { value: 'under-6000', label: 'ไม่เกิน 6,000 บาท/เดือน' },
+  { value: '6000-8000', label: '6,000 - 8,000 บาท/เดือน' },
+  { value: '8000-12000', label: '8,000 - 12,000 บาท/เดือน' },
+  { value: 'over-12000', label: 'มากกว่า 12,000 บาท/เดือน' },
+];
 
 const STATUS_LABEL: Record<
   CarStatus,
@@ -81,6 +108,8 @@ const GUARANTEE_ITEMS = [
 const INITIAL_CARS: Car[] = [
   {
     id: 'car-1',
+    car_code: 'MT-001',
+    body_type: 'รถแฮทช์แบ็ก 5 ประตู',
     brand: 'Honda',
     model: 'City Hatchback 1.0 Turbo S+',
     year: 2022,
@@ -97,6 +126,8 @@ const INITIAL_CARS: Car[] = [
   },
   {
     id: 'car-2',
+    car_code: 'MT-002',
+    body_type: 'รถเก๋ง 4 ประตู',
     brand: 'Toyota',
     model: 'Yaris ATIV 1.2 Sport',
     year: 2021,
@@ -113,6 +144,8 @@ const INITIAL_CARS: Car[] = [
   },
   {
     id: 'car-3',
+    car_code: 'MT-003',
+    body_type: 'รถกระบะ',
     brand: 'Isuzu',
     model: 'D-Max Cab4 1.9 S',
     year: 2020,
@@ -130,13 +163,14 @@ const INITIAL_CARS: Car[] = [
 ];
 
 function buildInquiryText(car: Car) {
+  const codeText = car.car_code ? `[รหัส ${car.car_code}] ` : '';
   const priceText = car.price
     ? `${car.price.toLocaleString()} บาท`
     : 'สอบถามราคา';
   const monthlyText = car.monthly_installment
     ? `ผ่อนประมาณ ${car.monthly_installment.toLocaleString()} บาท/เดือน`
     : '';
-  return `สวัสดีครับ/ค่ะ สนใจรถ ${car.brand} ${car.model} ปี ${car.year} (${priceText}${
+  return `สวัสดีครับ/ค่ะ สนใจรถ ${codeText}${car.brand} ${car.model} ปี ${car.year} (${priceText}${
     monthlyText ? ` • ${monthlyText}` : ''
   }) จาก ${DEALER_INFO.shopName} ขอรายละเอียดเพิ่มเติมครับ`;
 }
@@ -150,13 +184,30 @@ export default function CarStockPage() {
   const [passcodeInput, setPasscodeInput] = useState('');
   const [passcodeError, setPasscodeError] = useState('');
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | CarStatus>('all');
-  const [brandFilter, setBrandFilter] = useState<string>('all');
+  // สถานะตัวกรอง (ช่องกรอก vs ค่าที่ใช้ค้นหาจริง)
+  const [draftBodyType, setDraftBodyType] = useState<string>('all');
+  const [draftBudget, setDraftBudget] = useState<string>('all');
+  const [draftInstallment, setDraftInstallment] = useState<string>('all');
+  const [draftBrand, setDraftBrand] = useState<string>('all');
+  const [draftStatus, setDraftStatus] = useState<'all' | CarStatus>('all');
+  const [showAdvancedSearch, setShowAdvancedSearch] = useState(false);
+  const [draftCodeOrPlate, setDraftCodeOrPlate] = useState('');
+
+  // ค่าที่ใช้กรองรายการจริง
+  const [appliedBodyType, setAppliedBodyType] = useState<string>('all');
+  const [appliedBudget, setAppliedBudget] = useState<string>('all');
+  const [appliedInstallment, setAppliedInstallment] = useState<string>('all');
+  const [appliedBrand, setAppliedBrand] = useState<string>('all');
+  const [appliedStatus, setAppliedStatus] = useState<'all' | CarStatus>('all');
+  const [appliedCodeOrPlate, setAppliedCodeOrPlate] = useState('');
+
   const [selectedCar, setSelectedCar] = useState<Car | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [logoBroken, setLogoBroken] = useState(false);
 
+  // ฟอร์มเพิ่มรถ (หลังบ้าน)
+  const [carCodeInput, setCarCodeInput] = useState('');
+  const [bodyTypeInput, setBodyTypeInput] = useState(BODY_TYPES[0]);
   const [brandInput, setBrandInput] = useState('');
   const [modelInput, setModelInput] = useState('');
   const [yearInput, setYearInput] = useState('2023');
@@ -174,6 +225,7 @@ export default function CarStockPage() {
   const [imageError, setImageError] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const resultsSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     try {
@@ -220,19 +272,93 @@ export default function CarStockPage() {
   }, [cars]);
 
   const filteredCars = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = appliedCodeOrPlate.trim().toLowerCase();
     return cars.filter((car) => {
+      const matchBody =
+        appliedBodyType === 'all' ? true : car.body_type === appliedBodyType;
       const matchStatus =
-        statusFilter === 'all' ? true : car.status === statusFilter;
-      const matchBrand = brandFilter === 'all' ? true : car.brand === brandFilter;
+        appliedStatus === 'all' ? true : car.status === appliedStatus;
+      const matchBrand =
+        appliedBrand === 'all' ? true : car.brand === appliedBrand;
+
+      let matchBudget = true;
+      if (appliedBudget === 'under-300k') matchBudget = car.price <= 300000;
+      else if (appliedBudget === '300k-500k')
+        matchBudget = car.price > 300000 && car.price <= 500000;
+      else if (appliedBudget === '500k-800k')
+        matchBudget = car.price > 500000 && car.price <= 800000;
+      else if (appliedBudget === 'over-800k') matchBudget = car.price > 800000;
+
+      let matchInstallment = true;
+      const inst = car.monthly_installment || 0;
+      if (appliedInstallment !== 'all') {
+        if (!inst) matchInstallment = false;
+        else if (appliedInstallment === 'under-6000')
+          matchInstallment = inst <= 6000;
+        else if (appliedInstallment === '6000-8000')
+          matchInstallment = inst > 6000 && inst <= 8000;
+        else if (appliedInstallment === '8000-12000')
+          matchInstallment = inst > 8000 && inst <= 12000;
+        else if (appliedInstallment === 'over-12000')
+          matchInstallment = inst > 12000;
+      }
+
       const matchQuery =
         !q ||
-        `${car.brand} ${car.model} ${car.year} ${car.color} ${car.plate}`
+        `${car.car_code || ''} ${car.plate} ${car.brand} ${car.model} ${car.year} ${car.color}`
           .toLowerCase()
           .includes(q);
-      return matchStatus && matchBrand && matchQuery;
+
+      return (
+        matchBody &&
+        matchStatus &&
+        matchBrand &&
+        matchBudget &&
+        matchInstallment &&
+        matchQuery
+      );
     });
-  }, [cars, searchQuery, statusFilter, brandFilter]);
+  }, [
+    cars,
+    appliedBodyType,
+    appliedBudget,
+    appliedInstallment,
+    appliedBrand,
+    appliedStatus,
+    appliedCodeOrPlate,
+  ]);
+
+  function handleApplyTypeAndBudgetSearch(e: React.FormEvent) {
+    e.preventDefault();
+    setAppliedBodyType(draftBodyType);
+    setAppliedBudget(draftBudget);
+    setAppliedInstallment(draftInstallment);
+    setAppliedBrand(draftBrand);
+    setAppliedStatus(draftStatus);
+    resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function handleApplyCodeOrPlateSearch(e: React.FormEvent) {
+    e.preventDefault();
+    setAppliedCodeOrPlate(draftCodeOrPlate);
+    resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function handleResetAllFilters() {
+    setDraftBodyType('all');
+    setDraftBudget('all');
+    setDraftInstallment('all');
+    setDraftBrand('all');
+    setDraftStatus('all');
+    setDraftCodeOrPlate('');
+
+    setAppliedBodyType('all');
+    setAppliedBudget('all');
+    setAppliedInstallment('all');
+    setAppliedBrand('all');
+    setAppliedStatus('all');
+    setAppliedCodeOrPlate('');
+  }
 
   function handleToggleAdminButton() {
     if (isAdmin) {
@@ -318,8 +444,14 @@ export default function CarStockPage() {
     if (!isAdmin) return;
     if (!brandInput.trim() || !modelInput.trim()) return;
 
+    const autoCode =
+      carCodeInput.trim() ||
+      `MT-${String(cars.length + 1).padStart(3, '0')}`;
+
     const newCar: Car = {
       id: `car-${Date.now()}`,
+      car_code: autoCode,
+      body_type: bodyTypeInput,
       brand: brandInput.trim(),
       model: modelInput.trim(),
       year: Number(yearInput) || 2023,
@@ -337,6 +469,8 @@ export default function CarStockPage() {
     };
 
     setCars((prev) => [newCar, ...prev]);
+    setCarCodeInput('');
+    setBodyTypeInput(BODY_TYPES[0]);
     setBrandInput('');
     setModelInput('');
     setColorInput('');
@@ -373,6 +507,14 @@ export default function CarStockPage() {
       setSelectedCar(null);
     }
   }
+
+  const hasActiveFilters =
+    appliedBodyType !== 'all' ||
+    appliedBudget !== 'all' ||
+    appliedInstallment !== 'all' ||
+    appliedBrand !== 'all' ||
+    appliedStatus !== 'all' ||
+    appliedCodeOrPlate.trim() !== '';
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-purple-50 via-white to-purple-50/40 text-slate-900">
@@ -493,6 +635,24 @@ export default function CarStockPage() {
               >
                 <input
                   type="text"
+                  placeholder="รหัสรถ เช่น MT-004 (เว้นว่างได้)"
+                  value={carCodeInput}
+                  onChange={(e) => setCarCodeInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <select
+                  value={bodyTypeInput}
+                  onChange={(e) => setBodyTypeInput(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  {BODY_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
                   required
                   placeholder="ยี่ห้อ เช่น Honda"
                   value={brandInput}
@@ -609,11 +769,11 @@ export default function CarStockPage() {
                   placeholder="หมายเหตุเพิ่มเติม"
                   value={noteInput}
                   onChange={(e) => setNoteInput(e.target.value)}
-                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm sm:col-span-2 lg:col-span-3"
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm sm:col-span-2 lg:col-span-2"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold transition cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold transition cursor-pointer sm:col-span-2 lg:col-span-4"
                 >
                   + บันทึกรถลงสต๊อก
                 </button>
@@ -622,185 +782,320 @@ export default function CarStockPage() {
           </section>
         )}
 
-        <section className="bg-white rounded-2xl border border-purple-200/80 p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-          <input
-            type="text"
-            placeholder="ค้นหายี่ห้อ รุ่น ปี สี หรือทะเบียน..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
-          />
+        {/* กล่องค้นหาตามประเภทรถและเรทผ่อน + ค้นหาจากรหัสรถหรือทะเบียน */}
+        <section className="space-y-3">
+          {/* กล่องที่ 1: ค้นหาตามประเภทรถและเรทผ่อน */}
+          <form
+            onSubmit={handleApplyTypeAndBudgetSearch}
+            className="bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white rounded-2xl p-5 sm:p-6 shadow-md border-l-4 border-amber-400 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base sm:text-lg font-extrabold text-white">
+                ค้นหาตามประเภทรถและเรทผ่อน
+              </h2>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetAllFilters}
+                  className="text-xs text-amber-300 hover:text-amber-200 underline cursor-pointer"
+                >
+                  ล้างตัวกรองทั้งหมด
+                </button>
+              )}
+            </div>
 
-          <div className="flex flex-wrap gap-2">
-            <select
-              value={brandFilter}
-              onChange={(e) => setBrandFilter(e.target.value)}
-              className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-            >
-              <option value="all">ทุกยี่ห้อ</option>
-              {brands.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </select>
-
-            {(
-              [
-                ['all', 'ทั้งหมด'],
-                ['available', 'พร้อมขาย'],
-                ['reserved', 'จองแล้ว'],
-                ['sold', 'ขายแล้ว'],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setStatusFilter(key)}
-                className={`px-3.5 py-2 rounded-xl text-sm font-semibold border transition cursor-pointer ${
-                  statusFilter === key
-                    ? 'bg-purple-900 text-white border-purple-900'
-                    : 'bg-purple-50/60 text-slate-700 border-purple-200 hover:bg-purple-100'
-                }`}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <select
+                value={draftBodyType}
+                onChange={(e) => setDraftBodyType(e.target.value)}
+                aria-label="ประเภทรถ"
+                className="w-full px-4 py-3 rounded-xl bg-white text-slate-900 text-sm font-medium border-2 border-transparent focus:border-amber-400 focus:outline-none"
               >
-                {label}
+                <option value="all">ประเภทรถ (ทั้งหมด)</option>
+                {BODY_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={draftBudget}
+                onChange={(e) => setDraftBudget(e.target.value)}
+                aria-label="งบประมาณ"
+                className="w-full px-4 py-3 rounded-xl bg-white text-slate-900 text-sm font-medium border-2 border-transparent focus:border-amber-400 focus:outline-none"
+              >
+                {BUDGET_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* ปุ่มเปิดค้นหาขั้นสูง */}
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedSearch((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-300 hover:text-amber-200 transition cursor-pointer"
+              >
+                <span>ค้นหาขั้นสูง</span>
+                <span className="text-xs">
+                  {showAdvancedSearch ? '▲' : '▼'}
+                </span>
               </button>
-            ))}
-          </div>
+            </div>
+
+            {showAdvancedSearch && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-purple-800/80">
+                <select
+                  value={draftBrand}
+                  onChange={(e) => setDraftBrand(e.target.value)}
+                  aria-label="ยี่ห้อรถ"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium"
+                >
+                  <option value="all">ทุกยี่ห้อ</option>
+                  {brands.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={draftInstallment}
+                  onChange={(e) => setDraftInstallment(e.target.value)}
+                  aria-label="เรทผ่อนต่อเดือน"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium"
+                >
+                  {INSTALLMENT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={draftStatus}
+                  onChange={(e) =>
+                    setDraftStatus(e.target.value as 'all' | CarStatus)
+                  }
+                  aria-label="สถานะรถ"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium"
+                >
+                  <option value="all">ทุกสถานะ</option>
+                  <option value="available">พร้อมขาย</option>
+                  <option value="reserved">จองแล้ว</option>
+                  <option value="sold">ขายแล้ว</option>
+                </select>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+            >
+              <span aria-hidden="true">🔍</span>
+              <span>ค้นหา</span>
+            </button>
+          </form>
+
+          {/* กล่องที่ 2: ค้นหาจากรหัสรถหรือทะเบียน */}
+          <form
+            onSubmit={handleApplyCodeOrPlateSearch}
+            className="bg-purple-900/90 text-white rounded-2xl p-5 shadow-sm border border-purple-800 space-y-3"
+          >
+            <label
+              htmlFor="search-code-plate"
+              className="block text-base font-extrabold text-white"
+            >
+              ค้นหาจากรหัสรถหรือทะเบียน
+            </label>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                id="search-code-plate"
+                type="text"
+                placeholder="กรอกรหัสรถ (เช่น MT-001) เลขทะเบียน หรือรุ่นรถ..."
+                value={draftCodeOrPlate}
+                onChange={(e) => setDraftCodeOrPlate(e.target.value)}
+                className="flex-1 px-4 py-3 rounded-xl bg-white text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-400"
+              />
+              <button
+                type="submit"
+                className="sm:w-44 py-3 px-6 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 font-extrabold text-sm transition cursor-pointer shrink-0"
+              >
+                ค้นหา
+              </button>
+            </div>
+          </form>
         </section>
 
-        {filteredCars.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500">
-            ไม่พบข้อมูลรถยนต์ที่ตรงกับเงื่อนไขการค้นหา
-          </div>
-        ) : (
-          <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredCars.map((car) => {
-              const st = STATUS_LABEL[car.status];
-              return (
-                <article
-                  key={car.id}
-                  className="bg-white rounded-2xl border border-purple-200/80 overflow-hidden shadow-2xs hover:shadow-md transition flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="aspect-[16/10] bg-purple-950/5 border-b border-purple-100 flex items-center justify-center overflow-hidden">
-                      {car.image_url ? (
-                        <img
-                          src={car.image_url}
-                          alt={`${car.brand} ${car.model}`}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="text-center px-4">
-                          <p className="text-xs font-bold uppercase tracking-wider text-purple-700">
-                            {DEALER_INFO.brandName}
-                          </p>
-                          <p className="text-sm font-semibold text-slate-600 mt-1">
-                            {car.brand} {car.model} ({car.year})
-                          </p>
-                        </div>
-                      )}
-                    </div>
+        {/* กริดรายการรถ */}
+        <section ref={resultsSectionRef} className="space-y-3">
+          {hasActiveFilters && (
+            <div className="flex items-center justify-between text-xs text-slate-600 px-1">
+              <span>พบรถที่ตรงเงื่อนไข {filteredCars.length} คัน</span>
+              <button
+                type="button"
+                onClick={handleResetAllFilters}
+                className="text-purple-800 font-bold hover:underline cursor-pointer"
+              >
+                แสดงรถทั้งหมด ({cars.length} คัน)
+              </button>
+            </div>
+          )}
 
-                    <div className="p-4 space-y-3">
-                      <div className="flex items-start justify-between gap-2">
+          {filteredCars.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
+              <p className="text-slate-500">
+                ไม่พบข้อมูลรถยนต์ที่ตรงกับเงื่อนไขการค้นหา
+              </p>
+              <button
+                type="button"
+                onClick={handleResetAllFilters}
+                className="px-4 py-2 rounded-xl bg-purple-900 text-white text-xs font-bold cursor-pointer"
+              >
+                ล้างตัวกรองเพื่อดูรถทั้งหมด
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredCars.map((car) => {
+                const st = STATUS_LABEL[car.status];
+                return (
+                  <article
+                    key={car.id}
+                    className="bg-white rounded-2xl border border-purple-200/80 overflow-hidden shadow-2xs hover:shadow-md transition flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="aspect-[16/10] bg-purple-950/5 border-b border-purple-100 flex items-center justify-center overflow-hidden relative">
+                        {car.car_code && (
+                          <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-lg bg-purple-950/85 text-amber-300 text-xs font-extrabold">
+                            {car.car_code}
+                          </span>
+                        )}
+                        {car.image_url ? (
+                          <img
+                            src={car.image_url}
+                            alt={`${car.brand} ${car.model}`}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="text-center px-4">
+                            <p className="text-xs font-bold uppercase tracking-wider text-purple-700">
+                              {DEALER_INFO.brandName}
+                            </p>
+                            <p className="text-sm font-semibold text-slate-600 mt-1">
+                              {car.brand} {car.model} ({car.year})
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-bold text-purple-800">
+                              {car.brand} • ปี {car.year}
+                              {car.body_type ? ` • ${car.body_type}` : ''}
+                            </p>
+                            <h2 className="text-lg font-extrabold text-slate-900 leading-snug">
+                              {car.model}
+                            </h2>
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full border shrink-0 ${st.badge}`}
+                          >
+                            <span className={`w-2 h-2 rounded-full ${st.dot}`} />
+                            {st.text}
+                          </span>
+                        </div>
+
                         <div>
-                          <p className="text-xs font-bold text-purple-800">
-                            {car.brand} • ปี {car.year}
+                          <p className="text-xl font-extrabold text-purple-950">
+                            {car.price
+                              ? `${car.price.toLocaleString()} บาท`
+                              : 'สอบถามราคา'}
                           </p>
-                          <h2 className="text-lg font-extrabold text-slate-900 leading-snug">
-                            {car.model}
-                          </h2>
+                          {car.monthly_installment ? (
+                            <p className="text-xs text-slate-600 font-medium">
+                              ผ่อนประมาณ{' '}
+                              {car.monthly_installment.toLocaleString()}{' '}
+                              บาท/เดือน
+                            </p>
+                          ) : null}
                         </div>
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full border shrink-0 ${st.badge}`}
-                        >
-                          <span className={`w-2 h-2 rounded-full ${st.dot}`} />
-                          {st.text}
-                        </span>
-                      </div>
 
-                      <div>
-                        <p className="text-xl font-extrabold text-purple-950">
-                          {car.price
-                            ? `${car.price.toLocaleString()} บาท`
-                            : 'สอบถามราคา'}
-                        </p>
-                        {car.monthly_installment ? (
-                          <p className="text-xs text-slate-600 font-medium">
-                            ผ่อนประมาณ{' '}
-                            {car.monthly_installment.toLocaleString()} บาท/เดือน
+                        <div className="grid grid-cols-2 gap-1.5 text-xs text-slate-700 bg-purple-50/50 p-3 rounded-xl border border-purple-100">
+                          <span>สี: {car.color}</span>
+                          <span>ไมล์: {car.mileage.toLocaleString()} กม.</span>
+                          <span>เกียร์: {car.transmission}</span>
+                          <span>ทะเบียน: {car.plate}</span>
+                        </div>
+
+                        {car.note && (
+                          <p className="text-xs text-slate-600 line-clamp-2">
+                            {car.note}
                           </p>
-                        ) : null}
+                        )}
                       </div>
-
-                      <div className="grid grid-cols-2 gap-1.5 text-xs text-slate-700 bg-purple-50/50 p-3 rounded-xl border border-purple-100">
-                        <span>สี: {car.color}</span>
-                        <span>ไมล์: {car.mileage.toLocaleString()} กม.</span>
-                        <span>เกียร์: {car.transmission}</span>
-                        <span>ทะเบียน: {car.plate}</span>
-                      </div>
-
-                      {car.note && (
-                        <p className="text-xs text-slate-600 line-clamp-2">
-                          {car.note}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="px-4 pb-4 pt-1 space-y-2">
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedCar(car)}
-                        className="flex-1 py-2 px-3 rounded-xl border border-purple-300 text-purple-950 hover:bg-purple-50 text-xs font-bold transition cursor-pointer"
-                      >
-                        ดูรายละเอียด
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyInquiry(car)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold transition cursor-pointer"
-                      >
-                        {copiedId === car.id
-                          ? 'คัดลอกข้อความแล้ว!'
-                          : 'ก๊อปข้อความทักแชต'}
-                      </button>
                     </div>
 
-                    {isAdmin && (
-                      <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
-                        <select
-                          value={car.status}
-                          onChange={(e) =>
-                            handleStatusChange(
-                              car.id,
-                              e.target.value as CarStatus
-                            )
-                          }
-                          className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                        >
-                          <option value="available">พร้อมขาย</option>
-                          <option value="reserved">จองแล้ว</option>
-                          <option value="sold">ขายแล้ว</option>
-                        </select>
+                    <div className="px-4 pb-4 pt-1 space-y-2">
+                      <div className="flex gap-2">
                         <button
                           type="button"
-                          onClick={() => handleDeleteCar(car.id)}
-                          className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer"
+                          onClick={() => setSelectedCar(car)}
+                          className="flex-1 py-2 px-3 rounded-xl border border-purple-300 text-purple-950 hover:bg-purple-50 text-xs font-bold transition cursor-pointer"
                         >
-                          ลบ
+                          ดูรายละเอียด
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyInquiry(car)}
+                          className="flex-1 py-2 px-3 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold transition cursor-pointer"
+                        >
+                          {copiedId === car.id
+                            ? 'คัดลอกข้อความแล้ว!'
+                            : 'ก๊อปข้อความทักแชต'}
                         </button>
                       </div>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </section>
-        )}
 
+                      {isAdmin && (
+                        <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                          <select
+                            value={car.status}
+                            onChange={(e) =>
+                              handleStatusChange(
+                                car.id,
+                                e.target.value as CarStatus
+                              )
+                            }
+                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                          >
+                            <option value="available">พร้อมขาย</option>
+                            <option value="reserved">จองแล้ว</option>
+                            <option value="sold">ขายแล้ว</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCar(car.id)}
+                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer"
+                          >
+                            ลบ
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* กล่องการันตีคุณภาพด้านล่างสุดของหน้า */}
         <section className="bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white rounded-3xl p-6 sm:p-8 shadow-md border border-purple-800 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-800/80 pb-4">
             <div>
@@ -851,6 +1146,7 @@ export default function CarStockPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-bold text-purple-800">
+                  {selectedCar.car_code ? `${selectedCar.car_code} • ` : ''}
                   {selectedCar.brand} • ปี {selectedCar.year}
                 </p>
                 <h3 className="text-xl font-extrabold text-slate-950">
@@ -877,6 +1173,11 @@ export default function CarStockPage() {
             )}
 
             <div className="space-y-1.5 text-sm text-slate-700">
+              {selectedCar.body_type && (
+                <p>
+                  <strong>ประเภทรถ:</strong> {selectedCar.body_type}
+                </p>
+              )}
               <p>
                 <strong>ราคา:</strong>{' '}
                 {selectedCar.price
