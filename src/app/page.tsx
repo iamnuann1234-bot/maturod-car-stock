@@ -52,7 +52,7 @@ const DEALER_INFO = {
 };
 
 const DEFAULT_PROMO: PromoConfig = {
-  sideLabel: '🎁 โปรแจกแก้ว',
+  sideLabel: 'โปรแจกแก้ว',
   headline: 'โปรโมชันพิเศษ! ออกรถวันนี้ แถมฟรีแก้วน้ำที่ระลึก MATUROD CAR CENTER',
   title: 'โปรโมชันแจกแก้วน้ำที่ระลึก',
   description:
@@ -115,18 +115,15 @@ const STATUS_LABEL: Record<
 
 const GUARANTEE_ITEMS = [
   {
-    icon: '🛡️',
     title: 'รถคัดเกรด ตรวจสอบได้จริง',
     description:
       'การันตีไม่มีชนหนัก พลิกคว่ำ จมน้ำ ไฟไหม้ และตัดต่อตัวถัง',
   },
   {
-    icon: '⏱️',
     title: 'เลขไมล์แท้ ตรงประวัติดูแล',
     description: 'ตรวจสอบประวัติได้ มั่นใจได้ทุกคันก่อนออกรถ',
   },
   {
-    icon: '🤝',
     title: 'มั่นใจทุกการตัดสินใจ',
     description: 'ยินดีรับซื้อคืนตามเงื่อนไขของทางร้าน',
   },
@@ -224,11 +221,11 @@ function buildInquiryText(
 
   let financeText = '';
   if (customPlan && customPlan.monthly > 0) {
-    financeText = ` • คำนวณเบื้องต้น ดาวน์ ${customPlan.downPayment.toLocaleString()} บาท ผ่อน ${
+    financeText = ` - คำนวณเบื้องต้น ดาวน์ ${customPlan.downPayment.toLocaleString()} บาท ผ่อน ${
       customPlan.months
     } งวด ประมาณ ${customPlan.monthly.toLocaleString()} บาท/เดือน (รวม VAT 7%)`;
   } else if (car.monthly_installment) {
-    financeText = ` • ผ่อนประมาณ ${car.monthly_installment.toLocaleString()} บาท/เดือน`;
+    financeText = ` - ผ่อนประมาณ ${car.monthly_installment.toLocaleString()} บาท/เดือน`;
   }
 
   return `สวัสดีครับ/ค่ะ สนใจรถ ${codeText}${car.brand} ${car.model} ปี ${car.year} (${priceText}${financeText}) จาก ${DEALER_INFO.shopName} ขอรายละเอียดเพิ่มเติมครับ`;
@@ -246,7 +243,6 @@ export default function CarStockPage() {
   const [passcodeInput, setPasscodeInput] = useState('');
   const [passcodeError, setPasscodeError] = useState('');
 
-  // สถานะตัวกรอง
   const [draftBodyType, setDraftBodyType] = useState<string>('all');
   const [draftBudget, setDraftBudget] = useState<string>('all');
   const [draftInstallment, setDraftInstallment] = useState<string>('all');
@@ -267,18 +263,15 @@ export default function CarStockPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [logoBroken, setLogoBroken] = useState(false);
 
-  // ตัวคำนวณค่างวดในหน้าต่างรายละเอียดรถ (Modal)
   const [modalDownPayment, setModalDownPayment] = useState<string>('0');
   const [modalMonths, setModalMonths] = useState<number>(72);
   const [modalInterest, setModalInterest] = useState<string>('3.5');
 
-  // ตัวคำนวณค่างวดอิสระบนหน้าเว็บ
   const [calcPrice, setCalcPrice] = useState<string>('450000');
   const [calcDown, setCalcDown] = useState<string>('0');
   const [calcMonths, setCalcMonths] = useState<number>(72);
   const [calcInterest, setCalcInterest] = useState<string>('3.5');
 
-  // ฟอร์มเพิ่มรถ (หลังบ้าน)
   const [carCodeInput, setCarCodeInput] = useState('');
   const [bodyTypeInput, setBodyTypeInput] = useState(BODY_TYPES[0]);
   const [brandInput, setBrandInput] = useState('');
@@ -326,7 +319,7 @@ export default function CarStockPage() {
         }
       }
     } catch {
-      // ใช้ค่าเริ่มต้นหากเบราว์เซอร์บล็อก storage
+      // ignore storage errors
     } finally {
       setIsLoaded(true);
     }
@@ -337,7 +330,7 @@ export default function CarStockPage() {
     try {
       window.localStorage.setItem(LOCAL_CARS_STORAGE_KEY, JSON.stringify(cars));
     } catch {
-      // ข้ามหากบันทึกไม่สำเร็จ
+      // ignore storage errors
     }
   }, [cars, isLoaded]);
 
@@ -346,7 +339,7 @@ export default function CarStockPage() {
     try {
       window.localStorage.setItem(LOCAL_PROMO_STORAGE_KEY, JSON.stringify(promo));
     } catch {
-      // ข้ามหากบันทึกไม่สำเร็จ
+      // ignore storage errors
     }
   }, [promo, isLoaded]);
 
@@ -358,7 +351,6 @@ export default function CarStockPage() {
     }
   }, [selectedCar]);
 
-  // รถที่เปิดให้แสดงบนหน้าหลัก (ซ่อนคันที่ขายแล้วสำหรับลูกค้าทั่วไป)
   const visibleBaseCars = useMemo(() => {
     if (isAdmin) return cars;
     return cars.filter((car) => car.status !== 'sold');
@@ -676,7 +668,6 @@ export default function CarStockPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-b from-purple-50 via-white to-purple-50/40 text-slate-900">
-      {/* แถบประกาศโปรโมชันและเวลาเปิดทำการด้านบนสุด */}
       <div className="bg-purple-950 text-purple-100 border-b border-amber-400/30">
         <div className="max-w-6xl mx-auto px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <button
@@ -684,15 +675,14 @@ export default function CarStockPage() {
             onClick={() => setShowPromoModal(true)}
             className="font-semibold text-amber-300 hover:text-amber-200 text-left cursor-pointer"
           >
-            🎁 {promo.headline} (คลิกดูรูปของแจก)
+            {promo.headline} (คลิกดูรูปของแจก)
           </button>
           <p className="text-purple-200 font-medium hidden sm:block">
-            🕒 {DEALER_INFO.openHours} • มีรถในสต๊อก {visibleBaseCars.length} คัน
+            {DEALER_INFO.openHours} - มีรถในสต๊อก {visibleBaseCars.length} คัน
           </p>
         </div>
       </div>
 
-      {/* ส่วนหัวหลักโทนม่วง-ทอง */}
       <header className="bg-gradient-to-r from-purple-950 via-purple-900 to-purple-950 text-white border-b-2 border-amber-400 shadow-md sticky top-0 z-20">
         <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
           <div className="flex items-center gap-3.5 min-w-0">
@@ -720,7 +710,7 @@ export default function CarStockPage() {
                   </span>
                 ) : (
                   <span className="text-[11px] bg-amber-400/15 text-amber-200 border border-amber-300/40 px-2.5 py-0.5 rounded-full font-bold">
-                    ✓ รถคัดเกรดพร้อมขายอัปเดตสดใหม่
+                    รถคัดเกรดพร้อมขายอัปเดตสดใหม่
                   </span>
                 )}
               </div>
@@ -729,18 +719,17 @@ export default function CarStockPage() {
                 {DEALER_INFO.shopName}
               </h1>
               <p className="text-xs text-purple-200 font-medium truncate sm:whitespace-normal">
-                📍 {DEALER_INFO.location}
+                {DEALER_INFO.location}
               </p>
             </div>
           </div>
 
-          {/* กลุ่มปุ่มติดต่อสำหรับลูกค้า */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <a
               href={DEALER_INFO.phoneHref}
               className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 text-xs sm:text-sm font-extrabold transition shadow-xs whitespace-nowrap"
             >
-              📞 โทร {DEALER_INFO.phoneDisplay}
+              โทร {DEALER_INFO.phoneDisplay}
             </a>
             <a
               href={DEALER_INFO.lineUrl}
@@ -748,18 +737,17 @@ export default function CarStockPage() {
               rel="noopener noreferrer"
               className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs sm:text-sm font-extrabold transition shadow-xs whitespace-nowrap"
             >
-              💬 ทัก LINE ร้าน
+              ทัก LINE ร้าน
             </a>
           </div>
         </div>
 
-        {/* แถบจุดเด่น & เมนูลัดด้านล่างส่วนหัว */}
         <div className="bg-purple-900/90 border-t border-purple-800/80">
           <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-purple-100 font-medium">
-              <span>🛡️ การันตีไม่มีชนหนัก-จมน้ำ</span>
-              <span className="hidden md:inline">⏱️ เลขไมล์แท้ ตรวจสอบได้</span>
-              <span className="hidden lg:inline">🤝 ไฟแนนซ์อนุมัติไว ดันทุกเคส</span>
+              <span>การันตีไม่มีชนหนัก-จมน้ำ</span>
+              <span className="hidden md:inline">เลขไมล์แท้ ตรวจสอบได้</span>
+              <span className="hidden lg:inline">ไฟแนนซ์อนุมัติไว ดันทุกเคส</span>
             </div>
 
             <nav className="flex items-center gap-3 font-bold text-amber-300">
@@ -814,14 +802,14 @@ export default function CarStockPage() {
           <section className="space-y-4">
             <div className="flex items-center justify-between bg-purple-950 text-white px-4 py-3 rounded-2xl border border-amber-400/50">
               <p className="text-xs sm:text-sm font-bold text-amber-300">
-                🔓 กำลังเปิดใช้งานโหมดจัดการสต๊อก &amp; โปรโมชัน
+                กำลังเปิดใช้งานโหมดจัดการสต๊อก และโปรโมชัน
               </p>
               <button
                 type="button"
                 onClick={handleToggleAdminButton}
                 className="px-3 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-purple-950 text-xs font-extrabold cursor-pointer"
               >
-                🔒 ล็อกสิทธิ์แก้ไข
+                ล็อกสิทธิ์แก้ไข
               </button>
             </div>
 
@@ -854,12 +842,11 @@ export default function CarStockPage() {
               </div>
             </div>
 
-            {/* ส่วนจัดการรูปและข้อความโปรโมชันแจกแก้วน้ำ */}
             <div className="bg-gradient-to-r from-purple-50 via-white to-amber-50/70 rounded-2xl border border-purple-300 p-5 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-extrabold text-purple-950">
-                    🎁 จัดการโปรโมชันและรูปของแจก (แสดงในแถบโปร &amp; ของแจก)
+                    จัดการโปรโมชันและรูปของแจก
                   </h2>
                   <p className="text-xs text-slate-600">
                     แนบรูปแก้วน้ำที่ระลึกหรือรูปแบนเนอร์โปรโมชันเพื่อให้ลูกค้ากดดูได้ทันที
@@ -867,7 +854,7 @@ export default function CarStockPage() {
                 </div>
                 {promoSavedNotice && (
                   <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                    ✓ อัปเดตโปรโมชันแล้ว
+                    อัปเดตโปรโมชันแล้ว
                   </span>
                 )}
               </div>
@@ -919,7 +906,6 @@ export default function CarStockPage() {
                     />
                   ) : (
                     <div className="w-28 h-28 rounded-xl bg-purple-100 text-purple-800 flex flex-col items-center justify-center text-xs font-bold text-center p-2">
-                      <span className="text-2xl mb-1">🥤</span>
                       <span>ยังไม่มีรูปของแจก</span>
                     </div>
                   )}
@@ -937,7 +923,7 @@ export default function CarStockPage() {
                       onClick={() => promoFileInputRef.current?.click()}
                       className="flex-1 py-1.5 px-2.5 rounded-lg bg-amber-200 hover:bg-amber-300 text-purple-950 text-xs font-extrabold cursor-pointer"
                     >
-                      📷 แนบรูปแก้วน้ำ
+                      แนบรูปแก้วน้ำ
                     </button>
                     {promo.imageUrl && (
                       <button
@@ -1083,7 +1069,7 @@ export default function CarStockPage() {
                       onClick={() => fileInputRef.current?.click()}
                       className="flex-1 px-3.5 py-2.5 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-sm font-semibold truncate cursor-pointer transition text-left"
                     >
-                      {imageFileName ? `📷 ${imageFileName}` : '📷 เลือกรูปจากไฟล์'}
+                      {imageFileName ? imageFileName : 'เลือกรูปจากไฟล์'}
                     </button>
                     {imageUrlInput && (
                       <button
@@ -1118,23 +1104,17 @@ export default function CarStockPage() {
           </section>
         )}
 
-        {/* กรอบค้นหา 2 อันวางคู่กันซ้าย-ขวา โทนม่วง-เหลืองพาสเทล พร้อมแถบข้างโปรแจกแก้วน้ำ */}
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-          {/* กรอบที่ 1: ค้นหาตามประเภทรถและเรทผ่อน + แถบข้างโปรโมชันแจกแก้วน้ำ */}
           <form
             onSubmit={handleApplyTypeAndBudgetSearch}
             className="bg-gradient-to-br from-purple-100 via-purple-50 to-purple-100 text-purple-950 rounded-2xl shadow-xs border border-purple-200/90 overflow-hidden flex"
           >
-            {/* แถบข้างซ้ายสำหรับโปรโมชันและของแจกโทนพาสเทล */}
             <button
               type="button"
               onClick={() => setShowPromoModal(true)}
               title="คลิกดูรูปแก้วน้ำที่ระลึกและรายละเอียดโปรโมชัน"
               className="w-12 sm:w-14 shrink-0 bg-gradient-to-b from-amber-200 via-amber-100 to-purple-200 hover:from-amber-300 hover:to-purple-300 border-r border-amber-300/90 flex flex-col items-center justify-center py-3 px-1 text-purple-950 transition cursor-pointer"
             >
-              <span className="text-base leading-none mb-1" aria-hidden="true">
-                🎁
-              </span>
               <span className="text-[11px] font-extrabold tracking-tight text-center leading-tight">
                 โปร &amp;
                 <br />
@@ -1153,16 +1133,6 @@ export default function CarStockPage() {
                     onClick={() => setShowPromoModal(true)}
                     className="inline-flex items-center gap-1.5 text-xs font-extrabold px-2.5 py-1 rounded-full bg-amber-200/90 hover:bg-amber-300 text-purple-950 border border-amber-300 cursor-pointer transition"
                   >
-                    {promo.imageUrl && !promoImgBroken ? (
-                      <img
-                        src={promo.imageUrl}
-                        alt="แก้วน้ำที่ระลึก"
-                        onError={() => setPromoImgBroken(true)}
-                        className="w-4 h-4 rounded-full object-cover border border-purple-400"
-                      />
-                    ) : (
-                      <span>🥤</span>
-                    )}
                     <span>โปรแจกแก้วน้ำ (ดูรูป)</span>
                   </button>
                   {hasActiveFilters && (
@@ -1213,7 +1183,7 @@ export default function CarStockPage() {
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-800 hover:text-purple-950 transition cursor-pointer"
                 >
                   <span>ค้นหาขั้นสูง</span>
-                  <span>{showAdvancedSearch ? '▲' : '▼'}</span>
+                  <span>{showAdvancedSearch ? 'ซ่อน' : 'เพิ่มเติม'}</span>
                 </button>
               </div>
 
@@ -1266,13 +1236,11 @@ export default function CarStockPage() {
                 type="submit"
                 className="w-full py-2.5 px-4 rounded-xl bg-amber-200 hover:bg-amber-300 text-purple-950 border border-amber-300 font-extrabold text-sm flex items-center justify-center gap-2 shadow-2xs transition cursor-pointer"
               >
-                <span aria-hidden="true">🔍</span>
                 <span>ค้นหา</span>
               </button>
             </div>
           </form>
 
-          {/* กรอบที่ 2: ค้นหาจากรหัสรถหรือทะเบียน */}
           <form
             onSubmit={handleApplyCodeOrPlateSearch}
             className="bg-gradient-to-br from-purple-100 via-purple-50 to-purple-100 text-purple-950 rounded-2xl p-5 shadow-xs border border-purple-200/90 space-y-3.5"
@@ -1301,13 +1269,11 @@ export default function CarStockPage() {
               type="submit"
               className="w-full py-2.5 px-4 rounded-xl bg-amber-200 hover:bg-amber-300 text-purple-950 border border-amber-300 font-extrabold text-sm flex items-center justify-center gap-2 shadow-2xs transition cursor-pointer"
             >
-              <span aria-hidden="true">🔍</span>
               <span>ค้นหา</span>
             </button>
           </form>
         </section>
 
-        {/* กริดรายการรถ */}
         <section ref={resultsSectionRef} className="space-y-3">
           {hasActiveFilters && (
             <div className="flex items-center justify-between text-xs text-slate-600 px-1">
@@ -1400,8 +1366,8 @@ export default function CarStockPage() {
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <p className="text-xs font-bold text-purple-800">
-                              {car.brand} • ปี {car.year}
-                              {car.body_type ? ` • ${car.body_type}` : ''}
+                              {car.brand} - ปี {car.year}
+                              {car.body_type ? ` - ${car.body_type}` : ''}
                             </p>
                             <h2 className="text-lg font-extrabold text-slate-900 leading-snug">
                               {car.model}
@@ -1500,7 +1466,6 @@ export default function CarStockPage() {
           )}
         </section>
 
-        {/* กล่องคำนวณค่างวดเบื้องต้นบนหน้าเว็บ (รวม VAT 7%) */}
         <section
           ref={calculatorSectionRef}
           className="bg-white rounded-3xl border border-purple-200 p-6 sm:p-8 shadow-xs space-y-5"
@@ -1508,7 +1473,7 @@ export default function CarStockPage() {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-100 pb-4">
             <div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-purple-800">
-                INSTALLMENT CALCULATOR • รวม VAT 7%
+                INSTALLMENT CALCULATOR - รวม VAT 7%
               </p>
               <h2 className="text-xl sm:text-2xl font-extrabold text-slate-950 mt-0.5">
                 คำนวณค่างวดเบื้องต้น (รวม VAT 7%)
@@ -1537,7 +1502,7 @@ export default function CarStockPage() {
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-700">
-                  เงินดาวน์ (บาท) — ใส่ 0 หากฟรีดาวน์
+                  เงินดาวน์ (บาท) - ใส่ 0 หากฟรีดาวน์
                 </label>
                 <input
                   type="number"
@@ -1630,7 +1595,6 @@ export default function CarStockPage() {
           </div>
         </section>
 
-        {/* กล่องการันตีคุณภาพด้านล่างสุดของหน้า */}
         <section
           ref={guaranteeSectionRef}
           className="bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white rounded-3xl p-6 sm:p-8 shadow-md border border-purple-800 space-y-5"
@@ -1645,7 +1609,7 @@ export default function CarStockPage() {
               </h2>
             </div>
             <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/40 text-amber-200 text-xs font-bold">
-              ✓ ตรวจสอบคุณภาพก่อนส่งมอบทุกคัน
+              ตรวจสอบคุณภาพก่อนส่งมอบทุกคัน
             </span>
           </div>
 
@@ -1655,14 +1619,9 @@ export default function CarStockPage() {
                 key={item.title}
                 className="bg-white/10 backdrop-blur-xs border border-purple-700/80 rounded-2xl p-4 space-y-1.5"
               >
-                <div className="flex items-center gap-2">
-                  <span className="text-xl" aria-hidden="true">
-                    {item.icon}
-                  </span>
-                  <h3 className="text-base font-extrabold text-amber-300">
-                    {item.title}
-                  </h3>
-                </div>
+                <h3 className="text-base font-extrabold text-amber-300">
+                  {item.title}
+                </h3>
                 <p className="text-sm text-purple-100 leading-relaxed">
                   {item.description}
                 </p>
@@ -1677,7 +1636,7 @@ export default function CarStockPage() {
         <div className="max-w-6xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div className="text-center sm:text-left">
             <p className="font-bold text-white">
-              &copy; {new Date().getFullYear()} {DEALER_INFO.shopName} ({DEALER_INFO.brandName})
+             2026 {DEALER_INFO.shopName} ({DEALER_INFO.brandName})
             </p>
             <p className="text-purple-300/80 mt-0.5">{DEALER_INFO.location}</p>
           </div>
@@ -1691,12 +1650,11 @@ export default function CarStockPage() {
                 : 'bg-purple-900/70 hover:bg-purple-800 text-purple-300 border-purple-800/90'
             }`}
           >
-            {isAdmin ? '🔒 ล็อกสิทธิ์จัดการสต๊อก' : '🔑 จัดการสต๊อก'}
+            {isAdmin ? 'ล็อกสิทธิ์จัดการสต๊อก' : 'จัดการสต๊อก'}
           </button>
         </div>
       </footer>
 
-      {/* หน้าต่างรายละเอียดโปรโมชันแจกแก้วน้ำ + รูปของแจก */}
       {showPromoModal && (
         <div
           className="fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4 overflow-y-auto"
@@ -1720,11 +1678,10 @@ export default function CarStockPage() {
                 onClick={() => setShowPromoModal(false)}
                 className="px-2.5 py-1 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-900 text-sm font-bold cursor-pointer"
               >
-                ✕
+                ปิดหน้าต่าง
               </button>
             </div>
 
-            {/* รูปแก้วน้ำที่ระลึก / แบนเนอร์โปรโมชัน */}
             {promo.imageUrl && !promoImgBroken ? (
               <div className="rounded-2xl overflow-hidden border-2 border-amber-300/80 bg-white shadow-xs">
                 <img
@@ -1736,9 +1693,6 @@ export default function CarStockPage() {
               </div>
             ) : (
               <div className="rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-100 via-white to-amber-100 p-6 flex flex-col items-center justify-center text-center">
-                <span className="text-4xl mb-2" aria-hidden="true">
-                  🥤
-                </span>
                 <p className="text-sm font-extrabold text-purple-950">
                   แก้วน้ำที่ระลึก {DEALER_INFO.brandName}
                 </p>
@@ -1755,7 +1709,7 @@ export default function CarStockPage() {
             <ul className="space-y-2 text-sm text-slate-800 bg-white p-4 rounded-xl border border-purple-200/80">
               {promo.perks.map((perk) => (
                 <li key={perk} className="flex items-start gap-2 font-medium">
-                  <span className="text-amber-500 font-extrabold">★</span>
+                  <span className="text-amber-500 font-extrabold">*</span>
                   <span>{perk}</span>
                 </li>
               ))}
@@ -1786,7 +1740,6 @@ export default function CarStockPage() {
         </div>
       )}
 
-      {/* หน้าต่างรายละเอียดรถ + คำนวณค่างวดของรถคันนั้น (รวม VAT 7%) */}
       {selectedCar && (
         <div
           className="fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4 overflow-y-auto"
@@ -1799,8 +1752,8 @@ export default function CarStockPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-bold text-purple-800">
-                  {selectedCar.car_code ? `${selectedCar.car_code} • ` : ''}
-                  {selectedCar.brand} • ปี {selectedCar.year}
+                  {selectedCar.car_code ? `${selectedCar.car_code} - ` : ''}
+                  {selectedCar.brand} - ปี {selectedCar.year}
                 </p>
                 <h3 className="text-xl font-extrabold text-slate-950">
                   {selectedCar.model}
@@ -1811,7 +1764,7 @@ export default function CarStockPage() {
                 onClick={() => setSelectedCar(null)}
                 className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold cursor-pointer"
               >
-                ✕
+                ปิดหน้าต่าง
               </button>
             </div>
 
