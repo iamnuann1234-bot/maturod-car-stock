@@ -13,8 +13,8 @@ interface Car {
   model: string;
   year: number;
   color: string;
-  mileage: number;
-  price: number;
+  mileage?: number | null;
+  price?: number | null;
   monthly_installment?: number | null;
   transmission: string;
   fuel: string;
@@ -33,6 +33,23 @@ interface PromoConfig {
   description: string;
   perks: string[];
   imageUrl: string;
+}
+
+function formatNumberTH(val: unknown): string | null {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  if (!Number.isFinite(num)) return null;
+  return num.toLocaleString('th-TH');
+}
+
+function formatPriceBaht(val: unknown, fallback = 'สอบถามราคา'): string {
+  const formatted = formatNumberTH(val);
+  return formatted !== null ? `${formatted} บาท` : fallback;
+}
+
+function formatMileageKm(val: unknown, fallback = '-'): string {
+  const formatted = formatNumberTH(val);
+  return formatted !== null ? `${formatted} กม.` : fallback;
 }
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -271,12 +288,18 @@ function calculateInstallment(
   annualInterestPercent: number,
   months: number
 ) {
-  const safePrice = Math.max(0, carPrice);
-  const safeDown = Math.min(safePrice, Math.max(0, downPayment));
+  const safePrice = Math.max(0, Number.isFinite(carPrice) ? carPrice : 0);
+  const safeDown = Math.min(
+    safePrice,
+    Math.max(0, Number.isFinite(downPayment) ? downPayment : 0)
+  );
   const loanAmount = Math.max(0, safePrice - safeDown);
   const years = months / 12;
-  const totalInterest =
-    loanAmount * (Math.max(0, annualInterestPercent) / 100) * years;
+  const safeInterest = Math.max(
+    0,
+    Number.isFinite(annualInterestPercent) ? annualInterestPercent : 0
+  );
+  const totalInterest = loanAmount * (safeInterest / 100) * years;
   const totalBeforeVat = loanAmount + totalInterest;
   const monthlyBeforeVat = months > 0 ? totalBeforeVat / months : 0;
   const monthly = months > 0 ? Math.ceil(monthlyBeforeVat * 1.07) : 0;
@@ -294,17 +317,20 @@ function buildInquiryText(
   customPlan?: { downPayment: number; months: number; monthly: number }
 ) {
   const codeText = car.car_code ? `[รหัส ${car.car_code}] ` : '';
-  const priceText = car.price
-    ? `${car.price.toLocaleString()} บาท`
-    : 'สอบถามราคา';
+  const priceText = formatPriceBaht(car?.price);
 
   let financeText = '';
-  if (customPlan && customPlan.monthly > 0) {
-    financeText = ` - คำนวณเบื้องต้น ดาวน์ ${customPlan.downPayment.toLocaleString()} บาท ผ่อน ${
-      customPlan.months
-    } งวด ประมาณ ${customPlan.monthly.toLocaleString()} บาท/เดือน (รวม VAT 7%)`;
-  } else if (car.monthly_installment) {
-    financeText = ` - ผ่อนประมาณ ${car.monthly_installment.toLocaleString()} บาท/เดือน`;
+  const customMonthlyNum = Number(customPlan?.monthly);
+  if (customPlan && Number.isFinite(customMonthlyNum) && customMonthlyNum > 0) {
+    const downStr = formatNumberTH(customPlan.downPayment) ?? '0';
+    const monthsStr = formatNumberTH(customPlan.months) ?? '0';
+    const monthlyStr = formatNumberTH(customPlan.monthly) ?? '0';
+    financeText = ` - คำนวณเบื้องต้น ดาวน์ ${downStr} บาท ผ่อน ${monthsStr} งวด ประมาณ ${monthlyStr} บาท/เดือน (รวม VAT 7%)`;
+  } else {
+    const instStr = formatNumberTH(car?.monthly_installment);
+    if (instStr !== null) {
+      financeText = ` - ผ่อนประมาณ ${instStr} บาท/เดือน`;
+    }
   }
 
   return `สวัสดีครับ/ค่ะ สนใจรถ ${codeText}${car.brand} ${car.model} ปี ${car.year} (${priceText}${financeText}) จาก ${DEALER_INFO.shopName} ขอรายละเอียดเพิ่มเติมครับ`;
@@ -322,17 +348,17 @@ function buildBookingSummaryText(
   }
 ) {
   const codeText = car.car_code ? `[รหัส ${car.car_code}] ` : '';
-  const priceText = car.price
-    ? `${car.price.toLocaleString()} บาท`
-    : 'สอบถามราคา';
+  const priceText = formatPriceBaht(car?.price);
 
   return [
     `นัดหมายเข้ามาดูรถ - ${DEALER_INFO.shopName}`,
     `รถที่สนใจ: ${codeText}${car.brand} ${car.model} ปี ${car.year} (${priceText})`,
     `วันที่นัดหมาย: ${booking.visitDate || '-'} เวลา ${booking.visitSlot}`,
-    `ผู้ติดต่อ: ${booking.customerName.trim()} (${booking.customerPhone.trim()})`,
+    `ผู้ติดต่อ: ${booking.customerName?.trim() || '-'} (${booking.customerPhone?.trim() || '-'})`,
     `เซลส์ที่ดูแล: ${booking.salesPerson}`,
-    booking.bookingNote.trim() ? `หมายเหตุ: ${booking.bookingNote.trim()}` : '',
+    booking.bookingNote?.trim()
+      ? `หมายเหตุ: ${booking.bookingNote.trim()}`
+      : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -620,7 +646,7 @@ export default function CarStockPage() {
         monthly: 0,
       };
     return calculateInstallment(
-      selectedCar.price || 0,
+      Number(selectedCar.price) || 0,
       Number(modalDownPayment) || 0,
       Number(modalInterest) || 0,
       modalMonths
@@ -646,16 +672,17 @@ export default function CarStockPage() {
       const matchBrand =
         appliedBrand === 'all' ? true : car.brand === appliedBrand;
 
+      const priceNum = Number(car.price) || 0;
       let matchBudget = true;
-      if (appliedBudget === 'under-300k') matchBudget = car.price <= 300000;
+      if (appliedBudget === 'under-300k') matchBudget = priceNum <= 300000;
       else if (appliedBudget === '300k-500k')
-        matchBudget = car.price > 300000 && car.price <= 500000;
+        matchBudget = priceNum > 300000 && priceNum <= 500000;
       else if (appliedBudget === '500k-800k')
-        matchBudget = car.price > 500000 && car.price <= 800000;
-      else if (appliedBudget === 'over-800k') matchBudget = car.price > 800000;
+        matchBudget = priceNum > 500000 && priceNum <= 800000;
+      else if (appliedBudget === 'over-800k') matchBudget = priceNum > 800000;
 
       let matchInstallment = true;
-      const inst = car.monthly_installment || 0;
+      const inst = Number(car.monthly_installment) || 0;
       if (appliedInstallment !== 'all') {
         if (!inst) matchInstallment = false;
         else if (appliedInstallment === 'under-6000')
@@ -2045,6 +2072,7 @@ export default function CarStockPage() {
                     ? (cardImageIndexes[car.id] || 0) % carImages.length
                     : 0;
                 const displayImg = carImages[currentImgIdx] || '';
+                const instFormatted = formatNumberTH(car?.monthly_installment);
 
                 return (
                   <article
@@ -2214,24 +2242,20 @@ export default function CarStockPage() {
 
                         <div>
                           <p className="text-xl font-extrabold text-purple-950">
-                            {car.price
-                              ? `${car.price.toLocaleString()} บาท`
-                              : 'สอบถามราคา'}
+                            {formatPriceBaht(car?.price)}
                           </p>
-                          {car.monthly_installment ? (
+                          {instFormatted !== null ? (
                             <p className="text-xs text-slate-600 font-medium">
-                              ผ่อนประมาณ{' '}
-                              {car.monthly_installment.toLocaleString()}{' '}
-                              บาท/เดือน
+                              ผ่อนประมาณ {instFormatted} บาท/เดือน
                             </p>
                           ) : null}
                         </div>
 
                         <div className="grid grid-cols-2 gap-1.5 text-xs text-slate-700 bg-purple-50/50 p-3 rounded-xl border border-purple-100">
-                          <span>สี: {car.color}</span>
-                          <span>ไมล์: {car.mileage.toLocaleString()} กม.</span>
-                          <span>เกียร์: {car.transmission}</span>
-                          <span>ทะเบียน: {car.plate}</span>
+                          <span>สี: {car.color || '-'}</span>
+                          <span>ไมล์: {formatMileageKm(car?.mileage)}</span>
+                          <span>เกียร์: {car.transmission || '-'}</span>
+                          <span>ทะเบียน: {car.plate || '-'}</span>
                         </div>
 
                         {car.note && (
@@ -2394,7 +2418,7 @@ export default function CarStockPage() {
               <div className="flex justify-between text-xs text-slate-600">
                 <span>ยอดจัดไฟแนนซ์:</span>
                 <span className="font-bold text-slate-900">
-                  {standaloneFinanceResult.loanAmount.toLocaleString()} บาท
+                  {formatPriceBaht(standaloneFinanceResult.loanAmount, '0 บาท')}
                 </span>
               </div>
               <div className="flex justify-between text-xs text-slate-600">
@@ -2406,7 +2430,7 @@ export default function CarStockPage() {
               <div className="flex justify-between text-xs text-slate-600">
                 <span>ค่างวดก่อน VAT:</span>
                 <span className="font-semibold text-slate-700">
-                  {standaloneFinanceResult.monthlyBeforeVat.toLocaleString()}{' '}
+                  {formatNumberTH(standaloneFinanceResult.monthlyBeforeVat) ?? '0'}{' '}
                   บาท/เดือน
                 </span>
               </div>
@@ -2415,7 +2439,7 @@ export default function CarStockPage() {
                   ค่างวดโดยประมาณ (รวม VAT 7%)
                 </p>
                 <p className="text-3xl font-extrabold text-purple-950 mt-0.5">
-                  {standaloneFinanceResult.monthly.toLocaleString()}{' '}
+                  {formatNumberTH(standaloneFinanceResult.monthly) ?? '0'}{' '}
                   <span className="text-sm font-bold text-slate-700">
                     บาท/เดือน
                   </span>
@@ -3104,14 +3128,13 @@ export default function CarStockPage() {
                     </div>
                     <div className="text-right">
                       <p className="text-2xl font-extrabold text-purple-950">
-                        {selectedCar.price
-                          ? `${selectedCar.price.toLocaleString()} บาท`
-                          : 'สอบถามราคา'}
+                        {formatPriceBaht(selectedCar?.price)}
                       </p>
-                      {selectedCar.monthly_installment ? (
+                      {formatNumberTH(selectedCar?.monthly_installment) !==
+                      null ? (
                         <p className="text-xs font-semibold text-slate-600">
                           ผ่อนประมาณ{' '}
-                          {selectedCar.monthly_installment.toLocaleString()}{' '}
+                          {formatNumberTH(selectedCar?.monthly_installment)}{' '}
                           บาท/เดือน
                         </p>
                       ) : null}
@@ -3123,20 +3146,20 @@ export default function CarStockPage() {
                       <strong>รหัสรถ:</strong> {selectedCar.car_code || '-'}
                     </p>
                     <p>
-                      <strong>สี:</strong> {selectedCar.color}
+                      <strong>สี:</strong> {selectedCar.color || '-'}
                     </p>
                     <p>
                       <strong>เลขไมล์:</strong>{' '}
-                      {selectedCar.mileage.toLocaleString()} กม.
+                      {formatMileageKm(selectedCar?.mileage)}
                     </p>
                     <p>
-                      <strong>เกียร์:</strong> {selectedCar.transmission}
+                      <strong>เกียร์:</strong> {selectedCar.transmission || '-'}
                     </p>
                     <p>
-                      <strong>เชื้อเพลิง:</strong> {selectedCar.fuel}
+                      <strong>เชื้อเพลิง:</strong> {selectedCar.fuel || '-'}
                     </p>
                     <p>
-                      <strong>ทะเบียน:</strong> {selectedCar.plate}
+                      <strong>ทะเบียน:</strong> {selectedCar.plate || '-'}
                     </p>
                     {selectedCar.note && (
                       <div className="col-span-2 sm:col-span-3 pt-2 border-t border-purple-100 space-y-1">
@@ -3148,14 +3171,14 @@ export default function CarStockPage() {
                     )}
                   </div>
 
-                  {selectedCar.price > 0 && (
+                  {(Number(selectedCar.price) || 0) > 0 && (
                     <div className="bg-purple-50/80 border border-purple-200 rounded-2xl p-4 space-y-3">
                       <div className="flex items-center justify-between">
                         <h4 className="text-sm font-extrabold text-purple-950">
                           คำนวณค่างวดเบื้องต้น (รวม VAT 7%)
                         </h4>
                         <span className="text-xs text-purple-800 font-semibold">
-                          ราคารถ {selectedCar.price.toLocaleString()} บาท
+                          ราคารถ {formatPriceBaht(selectedCar?.price)}
                         </span>
                       </div>
 
@@ -3167,7 +3190,7 @@ export default function CarStockPage() {
                           <input
                             type="number"
                             min={0}
-                            max={selectedCar.price}
+                            max={Number(selectedCar.price) || 0}
                             step={1000}
                             value={modalDownPayment}
                             onChange={(e) => setModalDownPayment(e.target.value)}
@@ -3218,14 +3241,18 @@ export default function CarStockPage() {
                           <p>
                             ยอดจัด:{' '}
                             <strong className="text-slate-900">
-                              {modalFinanceResult.loanAmount.toLocaleString()}{' '}
-                              บาท
+                              {formatPriceBaht(
+                                modalFinanceResult.loanAmount,
+                                '0 บาท'
+                              )}
                             </strong>
                           </p>
                           <p>
                             ก่อน VAT:{' '}
                             <span>
-                              {modalFinanceResult.monthlyBeforeVat.toLocaleString()}{' '}
+                              {formatNumberTH(
+                                modalFinanceResult.monthlyBeforeVat
+                              ) ?? '0'}{' '}
                               บาท/เดือน
                             </span>
                           </p>
@@ -3235,7 +3262,7 @@ export default function CarStockPage() {
                             ผ่อนประมาณ (รวม VAT 7%)
                           </span>
                           <span className="text-xl font-extrabold text-purple-950">
-                            {modalFinanceResult.monthly.toLocaleString()}{' '}
+                            {formatNumberTH(modalFinanceResult.monthly) ?? '0'}{' '}
                             บาท/เดือน
                           </span>
                         </div>
