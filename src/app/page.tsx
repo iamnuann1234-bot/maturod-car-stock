@@ -1878,24 +1878,15 @@ export default function CarStockPage() {
                 <h2 className="text-base font-extrabold text-purple-950">
                   ค้นหาตามประเภทรถและเรทผ่อน
                 </h2>
-                <div className="flex items-center gap-2">
+                {hasActiveFilters && (
                   <button
                     type="button"
-                    onClick={() => setShowPromoModal(true)}
-                    className="inline-flex items-center gap-1.5 text-xs font-extrabold px-2.5 py-1 rounded-full bg-amber-200/90 hover:bg-amber-300 text-purple-950 border border-amber-300 cursor-pointer transition"
+                    onClick={handleResetAllFilters}
+                    className="text-xs font-bold text-purple-700 hover:text-purple-950 underline cursor-pointer"
                   >
-                    <span>โปรแจกแก้วน้ำ (ดูรูป)</span>
+                    ล้างตัวกรอง
                   </button>
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      onClick={handleResetAllFilters}
-                      className="text-xs font-bold text-purple-700 hover:text-purple-950 underline cursor-pointer"
-                    >
-                      ล้างตัวกรอง
-                    </button>
-                  )}
-                </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
