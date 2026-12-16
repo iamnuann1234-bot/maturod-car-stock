@@ -1,285 +1,3302 @@
-"use client";
+'use client';
 
-import { useEffect, useMemo, useState } from "react";
-import { getSupabaseClient } from "@/lib/supabase";
-import { CarItem, formatBaht } from "@/types/car";
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
-const LINE_URL = "https://line.me/R/ti/p/@vti8706t";
+type CarStatus = 'available' | 'reserved' | 'sold';
 
-export default function HomePage() {
-  const [cars, setCars] = useState<CarItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [errorMsg, setErrorMsg] = useState<string>("");
-  const [search, setSearch] = useState<string>("");
+interface Car {
+  id: string;
+  car_code?: string;
+  body_type?: string;
+  brand: string;
+  model: string;
+  year: number;
+  color: string;
+  mileage: number;
+  price: number;
+  monthly_installment?: number | null;
+  transmission: string;
+  fuel: string;
+  plate: string;
+  status: CarStatus;
+  note?: string | null;
+  image_url?: string | null;
+  images?: string[] | string | null;
+  created_at?: string;
+}
 
-  // ตัวคำนวณค่างวดแบบเร็วสำหรับลูกค้า
-  const [carPrice, setCarPrice] = useState<number>(450000);
-  const [downPayment, setDownPayment] = useState<number>(0);
-  const [months, setMonths] = useState<number>(72);
-  const [interestRate, setInterestRate] = useState<number>(3.29);
+interface PromoConfig {
+  sideLabel: string;
+  headline: string;
+  title: string;
+  description: string;
+  perks: string[];
+  imageUrl: string;
+}
 
-  useEffect(() => {
-    let active = true;
+const ADMIN_PASSCODE =
+  process.env.NEXT_PUBLIC_ADMIN_PASSCODE || 'maturod2026';
+const AUTH_STORAGE_KEY = 'maturod_stock_admin_auth_v1';
+const LOCAL_CARS_STORAGE_KEY = 'maturod_car_stock_items_v1';
+const LOCAL_PROMO_STORAGE_KEY = 'maturod_promo_config_v1';
 
-    async function loadCars() {
-      setLoading(true);
-      setErrorMsg("");
+const CAR_DETAILS_TEMPLATE = `🚩 รายละเอียดรถยนต์ (Car Details)
+- กระจกไฟฟ้า / ปรับไฟฟ้า
+- เบรก ABS
+- ถุงลม(Airbag) 2 ใบ
+- เครื่องเสียงเดิมจากศูนย์ จอDVD ระบบสัมผัส AUX USB
+- บลูทูธ
+- ล้อแม็กซ์ ขอบ16" พร้อมยางใหม่ ทั้ง 4 เส้น
+- ไฟตัดหมอก / ไฟเลี้ยวกระจกมองข้าง
+- กุญแจรีโมท / กันขโมย
+- เบาะผ้าสีเทาใหม่สะอาด ไม่ขาดไม่ย่น
+- แม็กไลเนอร์
+- กันชนท้าย
+- กุญแจสำรอง อุปกรณ์ติดรถครบ`;
 
-      const supabase = getSupabaseClient();
-      if (!supabase) {
-        if (active) {
-          setCars([]);
-          setLoading(false);
-        }
+const DEALER_INFO = {
+  brandName: 'MATUROD CAR CENTER',
+  shopName: 'มธุรส รถมือสอง',
+  location:
+    'ศูนย์รถยนต์ศรีเมืองรัชดา 620 แขวงบุคคโล เขตธนบุรี กรุงเทพมหานคร 10600',
+  mapsUrl: 'https://goo.gl/maps/5wvCSerufhJEWjhu9',
+  mapEmbedUrl:
+    'https://maps.google.com/maps?q=%E0%B8%A8%E0%B8%B9%E0%B8%99%E0%B8%A2%E0%B9%8C%E0%B8%A3%E0%B8%96%E0%B8%A2%E0%B8%99%E0%B8%95%E0%B9%8C%E0%B8%A8%E0%B8%A3%E0%B8%B5%E0%B9%80%E0%B8%A1%E0%B8%B7%E0%B8%AD%E0%B8%87%E0%B8%A3%E0%B8%B1%E0%B8%8A%E0%B8%94%E0%B8%B2%20620%20%E0%B8%98%E0%B8%99%E0%B8%9A%E0%B8%B8%E0%B8%A3%E0%B8%B5%20%E0%B8%81%E0%B8%A3%E0%B8%B8%E0%B8%87%E0%B9%80%E0%B8%97%E0%B8%9E%E0%B8%AF%2010600&t=&z=16&ie=UTF8&iwloc=&output=embed',
+  openHours: 'เปิดบริการทุกวัน 09:00 - 18:00 น.',
+  phones: [
+    {
+      name: 'แบงค์',
+      display: '082-853-3440',
+      href: 'tel:0828533440',
+    },
+    {
+      name: 'กอล์ฟ',
+      display: '094-226-4455',
+      href: 'tel:0942264455',
+    },
+  ],
+  lineUrl: 'https://line.me/R/ti/p/%40vti8706t',
+  facebookUrl: 'https://www.facebook.com/maturodcar',
+  logoSrc: '/logo-maturod.png',
+};
+
+const DEFAULT_PROMO: PromoConfig = {
+  sideLabel: 'โปรแจกแก้ว',
+  headline: 'โปรโมชันพิเศษ! ออกรถวันนี้ แถมฟรีแก้วน้ำที่ระลึก MATUROD CAR CENTER',
+  title: 'โปรโมชันแจกแก้วน้ำที่ระลึก',
+  description:
+    'ออกรถกับ มธุรส รถมือสอง วันนี้ รับฟรีทันที! แก้วน้ำเก็บความเย็นดีไซน์พิเศษจากทางร้าน (ของมีจำนวนจำกัด)',
+  perks: [
+    'แถมฟรี! แก้วน้ำที่ระลึก MATUROD CAR CENTER สำหรับลูกค้าที่ออกรถ',
+    'ออกรถง่าย จัดไฟแนนซ์ได้ทุกอาชีพ อนุมัติไว',
+    'บริการตรวจเช็กสภาพและถ่ายน้ำมันเครื่องก่อนส่งมอบทุกคัน',
+  ],
+  imageUrl: '/promo-glass.png',
+};
+
+const BODY_TYPES = [
+  'รถเก๋ง 4 ประตู',
+  'รถแฮทช์แบ็ก 5 ประตู',
+  'รถกระบะ',
+  'รถ SUV / PPV',
+  'รถตู้ / MPV',
+  'รถสปอร์ต / อื่นๆ',
+];
+
+const BUDGET_OPTIONS = [
+  { value: 'all', label: 'งบประมาณ (ทั้งหมด)' },
+  { value: 'under-300k', label: 'ไม่เกิน 300,000 บาท' },
+  { value: '300k-500k', label: '300,000 - 500,000 บาท' },
+  { value: '500k-800k', label: '500,000 - 800,000 บาท' },
+  { value: 'over-800k', label: 'มากกว่า 800,000 บาท' },
+];
+
+const INSTALLMENT_OPTIONS = [
+  { value: 'all', label: 'เรทผ่อนต่อเดือน (ทั้งหมด)' },
+  { value: 'under-6000', label: 'ไม่เกิน 6,000 บาท/เดือน' },
+  { value: '6000-8000', label: '6,000 - 8,000 บาท/เดือน' },
+  { value: '8000-12000', label: '8,000 - 12,000 บาท/เดือน' },
+  { value: 'over-12000', label: 'มากกว่า 12,000 บาท/เดือน' },
+];
+
+const TERM_MONTH_OPTIONS = [48, 60, 72, 84];
+
+const VISIT_TIME_SLOTS = [
+  '09:30 - 11:00 น.',
+  '11:00 - 13:00 น.',
+  '13:00 - 15:00 น.',
+  '15:00 - 17:30 น.',
+];
+
+const STATUS_LABEL: Record<
+  CarStatus,
+  { text: string; badge: string; dot: string }
+> = {
+  available: {
+    text: 'พร้อมขาย',
+    badge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    dot: 'bg-emerald-500',
+  },
+  reserved: {
+    text: 'จองแล้ว',
+    badge: 'bg-amber-100 text-amber-800 border-amber-300',
+    dot: 'bg-amber-500',
+  },
+  sold: {
+    text: 'ขายแล้ว',
+    badge: 'bg-rose-100 text-rose-800 border-rose-300',
+    dot: 'bg-rose-500',
+  },
+};
+
+const GUARANTEE_ITEMS = [
+  {
+    title: 'รถคัดเกรด ตรวจสอบได้จริง',
+    description:
+      'การันตีไม่มีชนหนัก พลิกคว่ำ จมน้ำ ไฟไหม้ และตัดต่อตัวถัง',
+  },
+  {
+    title: 'เลขไมล์แท้ ตรงประวัติดูแล',
+    description: 'ตรวจสอบประวัติได้ มั่นใจได้ทุกคันก่อนออกรถ',
+  },
+  {
+    title: 'มั่นใจทุกการตัดสินใจ',
+    description: 'ยินดีรับซื้อคืนตามเงื่อนไขของทางร้าน',
+  },
+];
+
+const INITIAL_CARS: Car[] = [
+  {
+    id: 'car-1',
+    car_code: 'MT-001',
+    body_type: 'รถกระบะ',
+    brand: 'CHEVROLET',
+    model: 'ALL NEW COLORADO 2.5',
+    year: 2019,
+    color: 'เทาเมทัลลิก',
+    mileage: 68000,
+    price: 359000,
+    monthly_installment: 6900,
+    transmission: 'เกียร์ธรรมดา 6 สปีด',
+    fuel: 'ดีเซล',
+    plate: 'กข 1234 กทม.',
+    status: 'available',
+    note: CAR_DETAILS_TEMPLATE,
+    image_url: '',
+    images: [],
+  },
+  {
+    id: 'car-2',
+    car_code: 'MT-002',
+    body_type: 'รถเก๋ง 4 ประตู',
+    brand: 'Toyota',
+    model: 'Yaris ATIV 1.2 Sport',
+    year: 2021,
+    color: 'เทาเมทัลลิก',
+    mileage: 58000,
+    price: 389000,
+    monthly_installment: 7200,
+    transmission: 'เกียร์ออโต้ CVT',
+    fuel: 'เบนซิน',
+    plate: 'ฆง 5678 กทม.',
+    status: 'reserved',
+    note: 'จัดไฟแนนซ์ง่าย ฟรีดาวน์ตามเงื่อนไข',
+    image_url: '',
+    images: [],
+  },
+  {
+    id: 'car-3',
+    car_code: 'MT-003',
+    body_type: 'รถกระบะ',
+    brand: 'Isuzu',
+    model: 'D-Max Cab4 1.9 S',
+    year: 2020,
+    color: 'บรอนซ์เงิน',
+    mileage: 79000,
+    price: 499000,
+    monthly_installment: 9300,
+    transmission: 'เกียร์ธรรมดา 6 สปีด',
+    fuel: 'ดีเซล',
+    plate: 'ญจ 9012 กทม.',
+    status: 'sold',
+    note: 'ส่งมอบรถเรียบร้อยแล้ว',
+    image_url: '',
+    images: [],
+  },
+];
+
+function getCarImages(car: Car): string[] {
+  let list: string[] = [];
+
+  if (Array.isArray(car.images)) {
+    list = car.images.filter(
+      (item): item is string => typeof item === 'string' && item.trim().length > 0
+    );
+  } else if (typeof car.images === 'string' && car.images.trim()) {
+    try {
+      const parsed = JSON.parse(car.images);
+      if (Array.isArray(parsed)) {
+        list = parsed.filter(
+          (item): item is string => typeof item === 'string' && item.trim().length > 0
+        );
+      } else {
+        list = car.images
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+    } catch {
+      list = car.images
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+  }
+
+  if (car.image_url && car.image_url.trim()) {
+    if (!list.includes(car.image_url.trim())) {
+      list = [car.image_url.trim(), ...list];
+    }
+  }
+
+  return list;
+}
+
+function compressImageFile(
+  file: File,
+  maxDimension = 1200,
+  quality = 0.78
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      if (typeof dataUrl !== 'string') {
+        reject(new Error('Invalid file data'));
         return;
       }
 
-      const { data, error } = await supabase
-        .from("cars")
-        .select("*")
-        .order("id", { ascending: false });
+      const img = new Image();
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
 
-      if (!active) return;
+        if (width > maxDimension || height > maxDimension) {
+          if (width >= height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
 
-      if (error) {
-        setErrorMsg("ยังไม่สามารถโหลดรายการรถได้ในขณะนี้");
-        setCars([]);
-      } else {
-        setCars((data as CarItem[]) || []);
-      }
-      setLoading(false);
-    }
-
-    loadCars();
-    return () => {
-      active = false;
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
     };
+    reader.onerror = () => reject(new Error('File read error'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function getDefaultVisitDate(): string {
+  const now = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function calculateInstallment(
+  carPrice: number,
+  downPayment: number,
+  annualInterestPercent: number,
+  months: number
+) {
+  const safePrice = Math.max(0, carPrice);
+  const safeDown = Math.min(safePrice, Math.max(0, downPayment));
+  const loanAmount = Math.max(0, safePrice - safeDown);
+  const years = months / 12;
+  const totalInterest =
+    loanAmount * (Math.max(0, annualInterestPercent) / 100) * years;
+  const totalBeforeVat = loanAmount + totalInterest;
+  const monthlyBeforeVat = months > 0 ? totalBeforeVat / months : 0;
+  const monthly = months > 0 ? Math.ceil(monthlyBeforeVat * 1.07) : 0;
+
+  return {
+    loanAmount,
+    totalInterest: Math.round(totalInterest),
+    monthlyBeforeVat: Math.round(monthlyBeforeVat),
+    monthly,
+  };
+}
+
+function buildInquiryText(
+  car: Car,
+  customPlan?: { downPayment: number; months: number; monthly: number }
+) {
+  const codeText = car.car_code ? `[รหัส ${car.car_code}] ` : '';
+  const priceText = car.price
+    ? `${car.price.toLocaleString()} บาท`
+    : 'สอบถามราคา';
+
+  let financeText = '';
+  if (customPlan && customPlan.monthly > 0) {
+    financeText = ` - คำนวณเบื้องต้น ดาวน์ ${customPlan.downPayment.toLocaleString()} บาท ผ่อน ${
+      customPlan.months
+    } งวด ประมาณ ${customPlan.monthly.toLocaleString()} บาท/เดือน (รวม VAT 7%)`;
+  } else if (car.monthly_installment) {
+    financeText = ` - ผ่อนประมาณ ${car.monthly_installment.toLocaleString()} บาท/เดือน`;
+  }
+
+  return `สวัสดีครับ/ค่ะ สนใจรถ ${codeText}${car.brand} ${car.model} ปี ${car.year} (${priceText}${financeText}) จาก ${DEALER_INFO.shopName} ขอรายละเอียดเพิ่มเติมครับ`;
+}
+
+function buildBookingSummaryText(
+  car: Car,
+  booking: {
+    customerName: string;
+    customerPhone: string;
+    visitDate: string;
+    visitSlot: string;
+    salesPerson: string;
+    bookingNote: string;
+  }
+) {
+  const codeText = car.car_code ? `[รหัส ${car.car_code}] ` : '';
+  const priceText = car.price
+    ? `${car.price.toLocaleString()} บาท`
+    : 'สอบถามราคา';
+
+  return [
+    `นัดหมายเข้ามาดูรถ - ${DEALER_INFO.shopName}`,
+    `รถที่สนใจ: ${codeText}${car.brand} ${car.model} ปี ${car.year} (${priceText})`,
+    `วันที่นัดหมาย: ${booking.visitDate || '-'} เวลา ${booking.visitSlot}`,
+    `ผู้ติดต่อ: ${booking.customerName.trim()} (${booking.customerPhone.trim()})`,
+    `เซลส์ที่ดูแล: ${booking.salesPerson}`,
+    booking.bookingNote.trim() ? `หมายเหตุ: ${booking.bookingNote.trim()}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function PhoneIcon({ className = 'w-4 h-4 shrink-0' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.61 21 3 13.39 3 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.24 1.01l-2.21 2.2z" />
+    </svg>
+  );
+}
+
+export default function CarStockPage() {
+  const [cars, setCars] = useState<Car[]>(INITIAL_CARS);
+  const [promo, setPromo] = useState<PromoConfig>(DEFAULT_PROMO);
+  const [promoImgBroken, setPromoImgBroken] = useState(false);
+  const [promoSavedNotice, setPromoSavedNotice] = useState(false);
+  const [storageWarning, setStorageWarning] = useState('');
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [showPasscodeModal, setShowPasscodeModal] = useState(false);
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [passcodeError, setPasscodeError] = useState('');
+
+  const [draftBodyType, setDraftBodyType] = useState<string>('all');
+  const [draftBudget, setDraftBudget] = useState<string>('all');
+  const [draftInstallment, setDraftInstallment] = useState<string>('all');
+  const [draftBrand, setDraftBrand] = useState<string>('all');
+  const [draftStatus, setDraftStatus] = useState<'all' | CarStatus>('all');
+  const [showAdvancedSearch, setShowAdvancedSearch] = useState(false);
+  const [draftCodeOrPlate, setDraftCodeOrPlate] = useState('');
+
+  const [appliedBodyType, setAppliedBodyType] = useState<string>('all');
+  const [appliedBudget, setAppliedBudget] = useState<string>('all');
+  const [appliedInstallment, setAppliedInstallment] = useState<string>('all');
+  const [appliedBrand, setAppliedBrand] = useState<string>('all');
+  const [appliedStatus, setAppliedStatus] = useState<'all' | CarStatus>('all');
+  const [appliedCodeOrPlate, setAppliedCodeOrPlate] = useState('');
+
+  const [selectedCar, setSelectedCar] = useState<Car | null>(null);
+  const [modalImageIndex, setModalImageIndex] = useState(0);
+  const [cardImageIndexes, setCardImageIndexes] = useState<
+    Record<string, number>
+  >({});
+  const [showPromoModal, setShowPromoModal] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedBooking, setCopiedBooking] = useState(false);
+  const [logoBroken, setLogoBroken] = useState(false);
+
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [visitDate, setVisitDate] = useState<string>('');
+  const [visitSlot, setVisitSlot] = useState<string>(VISIT_TIME_SLOTS[0]);
+  const [salesPerson, setSalesPerson] = useState<string>('แบงค์ (082-853-3440)');
+  const [bookingNote, setBookingNote] = useState('');
+  const [bookingSubmittedText, setBookingSubmittedText] = useState<string | null>(
+    null
+  );
+
+  const [modalDownPayment, setModalDownPayment] = useState<string>('0');
+  const [modalMonths, setModalMonths] = useState<number>(72);
+  const [modalInterest, setModalInterest] = useState<string>('3.5');
+
+  const [calcPrice, setCalcPrice] = useState<string>('450000');
+  const [calcDown, setCalcDown] = useState<string>('0');
+  const [calcMonths, setCalcMonths] = useState<number>(72);
+  const [calcInterest, setCalcInterest] = useState<string>('3.5');
+
+  const [carCodeInput, setCarCodeInput] = useState('');
+  const [bodyTypeInput, setBodyTypeInput] = useState(BODY_TYPES[0]);
+  const [brandInput, setBrandInput] = useState('');
+  const [modelInput, setModelInput] = useState('');
+  const [yearInput, setYearInput] = useState('2023');
+  const [colorInput, setColorInput] = useState('');
+  const [mileageInput, setMileageInput] = useState('');
+  const [priceInput, setPriceInput] = useState('');
+  const [installmentInput, setInstallmentInput] = useState('');
+  const [transmissionInput, setTransmissionInput] = useState('เกียร์ออโต้');
+  const [fuelInput, setFuelInput] = useState('เบนซิน');
+  const [plateInput, setPlateInput] = useState('');
+  const [statusInput, setStatusInput] = useState<CarStatus>('available');
+  const [noteInput, setNoteInput] = useState(CAR_DETAILS_TEMPLATE);
+  const [imageListInput, setImageListInput] = useState<string[]>([]);
+  const [imageLoading, setImageLoading] = useState(false);
+  const [imageError, setImageError] = useState('');
+
+  const [editingCarId, setEditingCarId] = useState<string | null>(null);
+  const [editCarCode, setEditCarCode] = useState('');
+  const [editBodyType, setEditBodyType] = useState(BODY_TYPES[0]);
+  const [editBrand, setEditBrand] = useState('');
+  const [editModel, setEditModel] = useState('');
+  const [editYear, setEditYear] = useState('2023');
+  const [editColor, setEditColor] = useState('');
+  const [editMileage, setEditMileage] = useState('');
+  const [editPrice, setEditPrice] = useState('');
+  const [editInstallment, setEditInstallment] = useState('');
+  const [editTransmission, setEditTransmission] = useState('เกียร์ออโต้');
+  const [editFuel, setEditFuel] = useState('เบนซิน');
+  const [editPlate, setEditPlate] = useState('');
+  const [editStatus, setEditStatus] = useState<CarStatus>('available');
+  const [editNote, setEditNote] = useState('');
+  const [editImages, setEditImages] = useState<string[]>([]);
+  const [editImageLoading, setEditImageLoading] = useState(false);
+  const [editImageError, setEditImageError] = useState('');
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const editFileInputRef = useRef<HTMLInputElement | null>(null);
+  const promoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const resultsSectionRef = useRef<HTMLElement | null>(null);
+  const calculatorSectionRef = useRef<HTMLElement | null>(null);
+  const guaranteeSectionRef = useRef<HTMLElement | null>(null);
+  const locationSectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setVisitDate(getDefaultVisitDate());
+    try {
+      const savedAuth = window.sessionStorage.getItem(AUTH_STORAGE_KEY);
+      if (savedAuth === '1') {
+        setIsAdmin(true);
+      }
+
+      const savedCars = window.localStorage.getItem(LOCAL_CARS_STORAGE_KEY);
+      if (savedCars) {
+        const parsed = JSON.parse(savedCars);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setCars(parsed);
+        }
+      }
+
+      const savedPromo = window.localStorage.getItem(LOCAL_PROMO_STORAGE_KEY);
+      if (savedPromo) {
+        const parsedPromo = JSON.parse(savedPromo);
+        if (parsedPromo && typeof parsedPromo === 'object') {
+          setPromo((prev) => ({ ...prev, ...parsedPromo }));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      setIsLoaded(true);
+    }
   }, []);
 
-  const filteredCars = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return cars;
-    return cars.filter((car) => {
-      const text = `${car.title ?? ""} ${car.brand ?? ""} ${car.model ?? ""} ${car.year ?? ""}`.toLowerCase();
-      return text.includes(q);
-    });
-  }, [cars, search]);
+  useEffect(() => {
+    if (!isLoaded) return;
+    try {
+      window.localStorage.setItem(LOCAL_CARS_STORAGE_KEY, JSON.stringify(cars));
+      setStorageWarning('');
+    } catch {
+      setStorageWarning(
+        'พื้นที่เก็บข้อมูลในเบราว์เซอร์เต็ม แนะนำให้ลบคันที่ขายแล้วออกหรือลดจำนวนรูปต่อคัน'
+      );
+    }
+  }, [cars, isLoaded]);
 
-  const monthlyInstallment = useMemo(() => {
-    const principal = Math.max(0, carPrice - downPayment);
-    const years = months / 12;
-    const totalInterest = principal * (interestRate / 100) * years;
-    const totalWithVat = (principal + totalInterest) * 1.07;
-    return months > 0 ? Math.round(totalWithVat / months) : 0;
-  }, [carPrice, downPayment, months, interestRate]);
+  useEffect(() => {
+    if (!isLoaded) return;
+    try {
+      window.localStorage.setItem(LOCAL_PROMO_STORAGE_KEY, JSON.stringify(promo));
+    } catch {
+      // ignore storage errors
+    }
+  }, [promo, isLoaded]);
+
+  function openCarDetail(car: Car, startIndex = 0) {
+    setSelectedCar(car);
+    setModalImageIndex(startIndex);
+    setModalDownPayment('0');
+    setModalMonths(72);
+    setModalInterest('3.5');
+    setVisitDate(getDefaultVisitDate());
+    setVisitSlot(VISIT_TIME_SLOTS[0]);
+    setBookingSubmittedText(null);
+    setCopiedBooking(false);
+  }
+
+  const visibleBaseCars = useMemo(() => {
+    if (isAdmin) return cars;
+    return cars.filter((car) => car.status !== 'sold');
+  }, [cars, isAdmin]);
+
+  const brands = useMemo(() => {
+    const unique = Array.from(
+      new Set(visibleBaseCars.map((c) => c.brand).filter(Boolean))
+    );
+    return unique.sort((a, b) => a.localeCompare(b));
+  }, [visibleBaseCars]);
+
+  const summary = useMemo(() => {
+    return {
+      total: cars.length,
+      available: cars.filter((c) => c.status === 'available').length,
+      reserved: cars.filter((c) => c.status === 'reserved').length,
+      sold: cars.filter((c) => c.status === 'sold').length,
+    };
+  }, [cars]);
+
+  const modalFinanceResult = useMemo(() => {
+    if (!selectedCar)
+      return {
+        loanAmount: 0,
+        totalInterest: 0,
+        monthlyBeforeVat: 0,
+        monthly: 0,
+      };
+    return calculateInstallment(
+      selectedCar.price || 0,
+      Number(modalDownPayment) || 0,
+      Number(modalInterest) || 0,
+      modalMonths
+    );
+  }, [selectedCar, modalDownPayment, modalInterest, modalMonths]);
+
+  const standaloneFinanceResult = useMemo(() => {
+    return calculateInstallment(
+      Number(calcPrice) || 0,
+      Number(calcDown) || 0,
+      Number(calcInterest) || 0,
+      calcMonths
+    );
+  }, [calcPrice, calcDown, calcInterest, calcMonths]);
+
+  const filteredCars = useMemo(() => {
+    const q = appliedCodeOrPlate.trim().toLowerCase();
+    return visibleBaseCars.filter((car) => {
+      const matchBody =
+        appliedBodyType === 'all' ? true : car.body_type === appliedBodyType;
+      const matchStatus =
+        appliedStatus === 'all' ? true : car.status === appliedStatus;
+      const matchBrand =
+        appliedBrand === 'all' ? true : car.brand === appliedBrand;
+
+      let matchBudget = true;
+      if (appliedBudget === 'under-300k') matchBudget = car.price <= 300000;
+      else if (appliedBudget === '300k-500k')
+        matchBudget = car.price > 300000 && car.price <= 500000;
+      else if (appliedBudget === '500k-800k')
+        matchBudget = car.price > 500000 && car.price <= 800000;
+      else if (appliedBudget === 'over-800k') matchBudget = car.price > 800000;
+
+      let matchInstallment = true;
+      const inst = car.monthly_installment || 0;
+      if (appliedInstallment !== 'all') {
+        if (!inst) matchInstallment = false;
+        else if (appliedInstallment === 'under-6000')
+          matchInstallment = inst <= 6000;
+        else if (appliedInstallment === '6000-8000')
+          matchInstallment = inst > 6000 && inst <= 8000;
+        else if (appliedInstallment === '8000-12000')
+          matchInstallment = inst > 8000 && inst <= 12000;
+        else if (appliedInstallment === 'over-12000')
+          matchInstallment = inst > 12000;
+      }
+
+      const matchQuery =
+        !q ||
+        `${car.car_code || ''} ${car.plate} ${car.brand} ${car.model} ${car.year} ${car.color}`
+          .toLowerCase()
+          .includes(q);
+
+      return (
+        matchBody &&
+        matchStatus &&
+        matchBrand &&
+        matchBudget &&
+        matchInstallment &&
+        matchQuery
+      );
+    });
+  }, [
+    visibleBaseCars,
+    appliedBodyType,
+    appliedBudget,
+    appliedInstallment,
+    appliedBrand,
+    appliedStatus,
+    appliedCodeOrPlate,
+  ]);
+
+  function handleApplyTypeAndBudgetSearch(e: React.FormEvent) {
+    e.preventDefault();
+    setAppliedBodyType(draftBodyType);
+    setAppliedBudget(draftBudget);
+    setAppliedInstallment(draftInstallment);
+    setAppliedBrand(draftBrand);
+    setAppliedStatus(draftStatus);
+    resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function handleApplyCodeOrPlateSearch(e: React.FormEvent) {
+    e.preventDefault();
+    setAppliedCodeOrPlate(draftCodeOrPlate);
+    resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function handleResetAllFilters() {
+    setDraftBodyType('all');
+    setDraftBudget('all');
+    setDraftInstallment('all');
+    setDraftBrand('all');
+    setDraftStatus('all');
+    setDraftCodeOrPlate('');
+
+    setAppliedBodyType('all');
+    setAppliedBudget('all');
+    setAppliedInstallment('all');
+    setAppliedBrand('all');
+    setAppliedStatus('all');
+    setAppliedCodeOrPlate('');
+  }
+
+  function handleToggleAdminButton() {
+    if (isAdmin) {
+      setIsAdmin(false);
+      setEditingCarId(null);
+      if (appliedStatus === 'sold') {
+        setAppliedStatus('all');
+        setDraftStatus('all');
+      }
+      try {
+        window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    setPasscodeInput('');
+    setPasscodeError('');
+    setShowPasscodeModal(true);
+  }
+
+  function handleUnlockSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (passcodeInput.trim() === ADMIN_PASSCODE) {
+      setIsAdmin(true);
+      setShowPasscodeModal(false);
+      setPasscodeError('');
+      try {
+        window.sessionStorage.setItem(AUTH_STORAGE_KEY, '1');
+      } catch {
+        // ignore
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      setPasscodeError('รหัสผ่านจัดการสต๊อกไม่ถูกต้อง');
+    }
+  }
+
+  async function handleCopyInquiry(
+    car: Car,
+    customPlan?: { downPayment: number; months: number; monthly: number }
+  ) {
+    const text = buildInquiryText(car, customPlan);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(car.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      window.prompt('คัดลอกข้อความทักแชตด้านล่าง:', text);
+    }
+  }
+
+  function handleConfirmBooking(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedCar) return;
+    if (!customerName.trim() || !customerPhone.trim() || !visitDate) return;
+
+    const summaryText = buildBookingSummaryText(selectedCar, {
+      customerName,
+      customerPhone,
+      visitDate,
+      visitSlot,
+      salesPerson,
+      bookingNote,
+    });
+    setBookingSubmittedText(summaryText);
+  }
+
+  async function handleCopyBookingText() {
+    if (!bookingSubmittedText) return;
+    try {
+      await navigator.clipboard.writeText(bookingSubmittedText);
+      setCopiedBooking(true);
+      setTimeout(() => setCopiedBooking(false), 2000);
+    } catch {
+      window.prompt('คัดลอกรายละเอียดนัดหมายด้านล่าง:', bookingSubmittedText);
+    }
+  }
+
+  async function processMultipleImageFiles(
+    files: File[],
+    onSuccess: (urls: string[]) => void,
+    onErrorMsg: (msg: string) => void,
+    setLoading: (val: boolean) => void
+  ) {
+    const imageFiles = files.filter((f) => f.type.startsWith('image/'));
+    if (imageFiles.length === 0) {
+      onErrorMsg('กรุณาเลือกไฟล์รูปภาพ (JPG, PNG, WEBP)');
+      return;
+    }
+
+    setLoading(true);
+    onErrorMsg('');
+
+    try {
+      const compressedList: string[] = [];
+      for (const file of imageFiles) {
+        const compressed = await compressImageFile(file, 1200, 0.78);
+        compressedList.push(compressed);
+      }
+      onSuccess(compressedList);
+    } catch {
+      onErrorMsg('ไม่สามารถประมวลผลไฟล์รูปภาพบางไฟล์ได้');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    processMultipleImageFiles(
+      files,
+      (loaded) => setImageListInput((prev) => [...prev, ...loaded]),
+      setImageError,
+      setImageLoading
+    );
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }
+
+  function handleRemoveImageAt(index: number) {
+    setImageListInput((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  function handleClearSelectedImages() {
+    setImageListInput([]);
+    setImageError('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }
+
+  function handleStartEditCar(car: Car) {
+    setEditingCarId(car.id);
+    setEditCarCode(car.car_code || '');
+    setEditBodyType(car.body_type || BODY_TYPES[0]);
+    setEditBrand(car.brand || '');
+    setEditModel(car.model || '');
+    setEditYear(String(car.year || 2023));
+    setEditColor(car.color || '');
+    setEditMileage(String(car.mileage ?? 0));
+    setEditPrice(String(car.price ?? 0));
+    setEditInstallment(
+      car.monthly_installment ? String(car.monthly_installment) : ''
+    );
+    setEditTransmission(car.transmission || 'เกียร์ออโต้');
+    setEditFuel(car.fuel || 'เบนซิน');
+    setEditPlate(car.plate || '');
+    setEditStatus(car.status || 'available');
+    setEditNote(car.note || '');
+    setEditImages(getCarImages(car));
+    setEditImageError('');
+  }
+
+  function handleEditImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    processMultipleImageFiles(
+      files,
+      (loaded) => setEditImages((prev) => [...prev, ...loaded]),
+      setEditImageError,
+      setEditImageLoading
+    );
+
+    if (editFileInputRef.current) {
+      editFileInputRef.current.value = '';
+    }
+  }
+
+  function handleRemoveEditImageAt(index: number) {
+    setEditImages((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  function handleSaveEditedCar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isAdmin || !editingCarId) return;
+    if (!editBrand.trim() || !editModel.trim()) return;
+
+    const updatedCar: Car = {
+      id: editingCarId,
+      car_code: editCarCode.trim() || undefined,
+      body_type: editBodyType,
+      brand: editBrand.trim(),
+      model: editModel.trim(),
+      year: Number(editYear) || 2023,
+      color: editColor.trim() || 'ไม่ระบุสี',
+      mileage: Number(editMileage) || 0,
+      price: Number(editPrice) || 0,
+      monthly_installment: editInstallment ? Number(editInstallment) : null,
+      transmission: editTransmission.trim() || 'เกียร์ออโต้',
+      fuel: editFuel.trim() || 'เบนซิน',
+      plate: editPlate.trim() || 'รอจดทะเบียน',
+      status: editStatus,
+      note: editNote.trim() || null,
+      image_url: editImages[0] || null,
+      images: editImages,
+    };
+
+    setCars((prev) =>
+      prev.map((item) =>
+        item.id === editingCarId ? { ...item, ...updatedCar } : item
+      )
+    );
+    if (selectedCar?.id === editingCarId) {
+      setSelectedCar((prev) => (prev ? { ...prev, ...updatedCar } : null));
+    }
+    setEditingCarId(null);
+    setEditImageError('');
+  }
+
+  async function handlePromoImageFileChange(
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    const compressed = await compressImageFile(file, 1000, 0.8);
+    setPromo((prev) => ({ ...prev, imageUrl: compressed }));
+    setPromoImgBroken(false);
+    setPromoSavedNotice(true);
+    setTimeout(() => setPromoSavedNotice(false), 2500);
+  }
+
+  function handleAddCar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isAdmin) return;
+    if (!brandInput.trim() || !modelInput.trim()) return;
+
+    const autoCode =
+      carCodeInput.trim() ||
+      `MT-${String(cars.length + 1).padStart(3, '0')}`;
+
+    const newCar: Car = {
+      id: `car-${Date.now()}`,
+      car_code: autoCode,
+      body_type: bodyTypeInput,
+      brand: brandInput.trim(),
+      model: modelInput.trim(),
+      year: Number(yearInput) || 2023,
+      color: colorInput.trim() || 'ไม่ระบุสี',
+      mileage: Number(mileageInput) || 0,
+      price: Number(priceInput) || 0,
+      monthly_installment: installmentInput ? Number(installmentInput) : null,
+      transmission: transmissionInput.trim() || 'เกียร์ออโต้',
+      fuel: fuelInput.trim() || 'เบนซิน',
+      plate: plateInput.trim() || 'รอจดทะเบียน',
+      status: statusInput,
+      note: noteInput.trim() || null,
+      image_url: imageListInput[0] || null,
+      images: imageListInput,
+      created_at: new Date().toISOString(),
+    };
+
+    setCars((prev) => [newCar, ...prev]);
+    setCarCodeInput('');
+    setBodyTypeInput(BODY_TYPES[0]);
+    setBrandInput('');
+    setModelInput('');
+    setColorInput('');
+    setMileageInput('');
+    setPriceInput('');
+    setInstallmentInput('');
+    setPlateInput('');
+    setNoteInput(CAR_DETAILS_TEMPLATE);
+    setImageListInput([]);
+    setImageError('');
+    setStatusInput('available');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }
+
+  function handleStatusChange(id: string, nextStatus: CarStatus) {
+    if (!isAdmin) return;
+    setCars((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, status: nextStatus } : item
+      )
+    );
+    if (selectedCar?.id === id) {
+      setSelectedCar((prev) => (prev ? { ...prev, status: nextStatus } : null));
+    }
+  }
+
+  function handleDeleteCar(id: string) {
+    if (!isAdmin) return;
+    setCars((prev) => prev.filter((item) => item.id !== id));
+    if (selectedCar?.id === id) {
+      setSelectedCar(null);
+    }
+    if (editingCarId === id) {
+      setEditingCarId(null);
+    }
+  }
+
+  function handleCycleCardImage(carId: string, total: number, delta: number) {
+    if (total <= 1) return;
+    setCardImageIndexes((prev) => {
+      const current = prev[carId] || 0;
+      const next = (current + delta + total) % total;
+      return { ...prev, [carId]: next };
+    });
+  }
+
+  function handleSelectCardImage(carId: string, index: number) {
+    setCardImageIndexes((prev) => ({ ...prev, [carId]: index }));
+  }
+
+  const hasActiveFilters =
+    appliedBodyType !== 'all' ||
+    appliedBudget !== 'all' ||
+    appliedInstallment !== 'all' ||
+    appliedBrand !== 'all' ||
+    appliedStatus !== 'all' ||
+    appliedCodeOrPlate.trim() !== '';
+
+  const selectedCarImages = selectedCar ? getCarImages(selectedCar) : [];
+  const activeModalImage =
+    selectedCarImages[modalImageIndex] || selectedCarImages[0] || '';
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
-      {/* ส่วนหัวแบรนด์ */}
-      <header className="bg-gradient-to-r from-purple-950 via-purple-900 to-slate-900 text-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-purple-200">
-              มธุรส รถมือสอง • ศูนย์รถยนต์ศรีเมืองรัชดา 620 ธนบุรี
-            </p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight">
-              MATUROD CAR CENTER
-            </h1>
-            <p className="mt-1 text-sm text-purple-100">
-              คัดรถคุณภาพ ไมล์แท้ ตรวจสอบได้ พร้อมให้คำปรึกษาการจัดไฟแนนซ์ครบวงจร
-            </p>
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-purple-50 via-white to-purple-50/40 text-slate-900">
+      <div className="bg-purple-950 text-purple-100 border-b border-amber-400/30">
+        <div className="max-w-6xl mx-auto px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => setShowPromoModal(true)}
+            className="font-semibold text-amber-300 hover:text-amber-200 text-left cursor-pointer"
+          >
+            {promo.headline} (คลิกดูรูปของแจก)
+          </button>
+          <p className="text-purple-200 font-medium hidden sm:block">
+            {DEALER_INFO.openHours} - มีรถในสต๊อก {visibleBaseCars.length} คัน
+          </p>
+        </div>
+      </div>
+
+      <header className="bg-gradient-to-r from-purple-950 via-purple-900 to-purple-950 text-white border-b-2 border-amber-400 shadow-md sticky top-0 z-20">
+        <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0">
+            {!logoBroken ? (
+              <img
+                src={DEALER_INFO.logoSrc}
+                alt={`${DEALER_INFO.brandName} - ${DEALER_INFO.shopName}`}
+                onError={() => setLogoBroken(true)}
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-contain bg-purple-950 border-2 border-amber-400/70 p-1.5 shadow-md shrink-0"
+              />
+            ) : (
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-purple-900 text-amber-300 border-2 border-amber-400/70 flex items-center justify-center font-extrabold text-xl shrink-0">
+                MC
+              </div>
+            )}
+
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-extrabold uppercase tracking-widest text-amber-300">
+                  {DEALER_INFO.brandName}
+                </p>
+                {isAdmin ? (
+                  <span className="text-[11px] bg-emerald-400/20 text-emerald-200 border border-emerald-300/50 px-2.5 py-0.5 rounded-full font-bold">
+                    โหมดจัดการสต๊อก (แสดงครบทุกสถานะ)
+                  </span>
+                ) : (
+                  <span className="text-[11px] bg-amber-400/15 text-amber-200 border border-amber-300/40 px-2.5 py-0.5 rounded-full font-bold">
+                    รถคัดเกรดพร้อมขายอัปเดตสดใหม่
+                  </span>
+                )}
+              </div>
+
+              <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">
+                {DEALER_INFO.shopName}
+              </h1>
+              <p className="text-xs text-purple-200 font-medium truncate sm:whitespace-normal">
+                {DEALER_INFO.location}
+              </p>
+            </div>
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            <a
-              href={LINE_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-600"
-            >
-              แอด LINE สอบถามรถ
-            </a>
-            <a
-              href="tel:0942264455"
-              className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-300"
-            >
-              โทร 094-226-4455
-            </a>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="px-3.5 py-2 rounded-xl bg-amber-400 text-purple-950 text-xs sm:text-sm font-extrabold shadow-xs flex flex-col justify-center leading-tight">
+              {DEALER_INFO.phones.map((phone) => (
+                <a
+                  key={phone.href}
+                  href={phone.href}
+                  className="inline-flex items-center gap-1.5 hover:underline py-0.5 whitespace-nowrap"
+                >
+                  <PhoneIcon className="w-3.5 h-3.5 text-purple-950" />
+                  <span>
+                    {phone.display} ({phone.name})
+                  </span>
+                </a>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <a
+                href={DEALER_INFO.facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold transition shadow-xs whitespace-nowrap text-center"
+              >
+                เพจ Facebook
+              </a>
+              <a
+                href={DEALER_INFO.lineUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-extrabold transition shadow-xs whitespace-nowrap text-center"
+              >
+                ทัก LINE ร้าน
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-purple-900/90 border-t border-purple-800/80">
+          <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-purple-100 font-medium">
+              <span>การันตีไม่มีชนหนัก-จมน้ำ</span>
+              <span className="hidden md:inline">เลขไมล์แท้ ตรวจสอบได้</span>
+              <span className="hidden lg:inline">ไฟแนนซ์อนุมัติไว ดันทุกเคส</span>
+            </div>
+
+            <nav className="flex items-center gap-3 font-bold text-amber-300">
+              <button
+                type="button"
+                onClick={() =>
+                  resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
+                }
+                className="hover:text-amber-200 cursor-pointer"
+              >
+                รถในสต๊อก ({visibleBaseCars.length})
+              </button>
+              <span className="text-purple-500">|</span>
+              <button
+                type="button"
+                onClick={() => setShowPromoModal(true)}
+                className="hover:text-amber-200 cursor-pointer"
+              >
+                โปรแจกแก้วน้ำ
+              </button>
+              <span className="text-purple-500">|</span>
+              <button
+                type="button"
+                onClick={() =>
+                  calculatorSectionRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                  })
+                }
+                className="hover:text-amber-200 cursor-pointer"
+              >
+                คำนวณค่างวด
+              </button>
+              <span className="hidden sm:inline text-purple-500">|</span>
+              <button
+                type="button"
+                onClick={() =>
+                  guaranteeSectionRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                  })
+                }
+                className="hidden sm:inline hover:text-amber-200 cursor-pointer"
+              >
+                การันตีคุณภาพ
+              </button>
+              <span className="hidden sm:inline text-purple-500">|</span>
+              <button
+                type="button"
+                onClick={() =>
+                  locationSectionRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                  })
+                }
+                className="hidden sm:inline hover:text-amber-200 cursor-pointer"
+              >
+                โลเคชั่นร้าน
+              </button>
+            </nav>
           </div>
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl space-y-10 px-4 py-8">
-        {/* ช่องค้นหารถ */}
-        <section className="rounded-2xl border border-purple-100 bg-white p-5 shadow-sm">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-lg font-bold text-purple-950">รถยนต์พร้อมจำหน่าย</h2>
-              <p className="text-xs text-slate-500">
-                พบรถทั้งหมด {filteredCars.length} คัน
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
+        {isAdmin && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between bg-purple-950 text-white px-4 py-3 rounded-2xl border border-amber-400/50">
+              <p className="text-xs sm:text-sm font-bold text-amber-300">
+                กำลังเปิดใช้งานโหมดจัดการสต๊อก และโปรโมชัน
               </p>
+              <button
+                type="button"
+                onClick={handleToggleAdminButton}
+                className="px-3 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-purple-950 text-xs font-extrabold cursor-pointer"
+              >
+                ล็อกสิทธิ์แก้ไข
+              </button>
             </div>
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="ค้นหารุ่นรถ เช่น Yaris, Civic, Fortuner..."
-              className="w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-purple-600 focus:outline-none sm:w-80"
-            />
-          </div>
 
-          {loading ? (
-            <div className="py-12 text-center text-sm text-slate-500">
-              กำลังโหลดรายการรถยนต์...
+            {storageWarning && (
+              <div className="bg-rose-50 border border-rose-300 text-rose-800 px-4 py-3 rounded-2xl text-xs font-bold">
+                {storageWarning}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="bg-white rounded-2xl border border-purple-200/80 p-4 shadow-2xs">
+                <p className="text-xs text-slate-500 font-medium">รถทั้งหมด</p>
+                <p className="text-2xl font-extrabold text-slate-900 mt-1">
+                  {summary.total} คัน
+                </p>
+              </div>
+              <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs">
+                <p className="text-xs text-emerald-700 font-medium">พร้อมขาย</p>
+                <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+                  {summary.available} คัน
+                </p>
+              </div>
+              <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs">
+                <p className="text-xs text-amber-700 font-medium">จองแล้ว</p>
+                <p className="text-2xl font-extrabold text-amber-700 mt-1">
+                  {summary.reserved} คัน
+                </p>
+              </div>
+              <div className="bg-white rounded-2xl border border-rose-200 p-4 shadow-2xs">
+                <p className="text-xs text-rose-700 font-medium">
+                  ขายแล้ว (ซ่อนจากหน้าหลัก)
+                </p>
+                <p className="text-2xl font-extrabold text-rose-700 mt-1">
+                  {summary.sold} คัน
+                </p>
+              </div>
             </div>
-          ) : errorMsg ? (
-            <div className="mt-4 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
-              {errorMsg}
+
+            <div className="bg-gradient-to-r from-purple-50 via-white to-amber-50/70 rounded-2xl border border-purple-300 p-5 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-purple-950">
+                    จัดการโปรโมชันและรูปของแจก
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    แนบรูปแก้วน้ำที่ระลึกหรือรูปแบนเนอร์โปรโมชันเพื่อให้ลูกค้ากดดูได้ทันที
+                  </p>
+                </div>
+                {promoSavedNotice && (
+                  <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    อัปเดตโปรโมชันแล้ว
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                <div className="space-y-2 md:col-span-2">
+                  <input
+                    type="text"
+                    value={promo.title}
+                    onChange={(e) =>
+                      setPromo((prev) => ({ ...prev, title: e.target.value }))
+                    }
+                    placeholder="หัวข้อโปรโมชัน"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold"
+                  />
+                  <input
+                    type="text"
+                    value={promo.headline}
+                    onChange={(e) =>
+                      setPromo((prev) => ({
+                        ...prev,
+                        headline: e.target.value,
+                      }))
+                    }
+                    placeholder="ข้อความแถบประกาศด้านบน"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs"
+                  />
+                  <textarea
+                    rows={2}
+                    value={promo.description}
+                    onChange={(e) =>
+                      setPromo((prev) => ({
+                        ...prev,
+                        description: e.target.value,
+                      }))
+                    }
+                    placeholder="รายละเอียดของแจก"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs"
+                  />
+                </div>
+
+                <div className="flex flex-col items-center gap-2 bg-white p-3 rounded-xl border border-purple-200">
+                  {promo.imageUrl && !promoImgBroken ? (
+                    <img
+                      src={promo.imageUrl}
+                      alt="รูปของแจกโปรโมชัน"
+                      onError={() => setPromoImgBroken(true)}
+                      className="w-28 h-28 object-cover rounded-xl border border-purple-200"
+                    />
+                  ) : (
+                    <div className="w-28 h-28 rounded-xl bg-purple-100 text-purple-800 flex flex-col items-center justify-center text-xs font-bold text-center p-2">
+                      <span>ยังไม่มีรูปของแจก</span>
+                    </div>
+                  )}
+
+                  <input
+                    ref={promoFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePromoImageFileChange}
+                    className="hidden"
+                  />
+                  <div className="flex gap-1.5 w-full">
+                    <button
+                      type="button"
+                      onClick={() => promoFileInputRef.current?.click()}
+                      className="flex-1 py-1.5 px-2.5 rounded-lg bg-amber-200 hover:bg-amber-300 text-purple-950 text-xs font-extrabold cursor-pointer"
+                    >
+                      แนบรูปแก้วน้ำ
+                    </button>
+                    {promo.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPromo((prev) => ({ ...prev, imageUrl: '' }))
+                        }
+                        className="py-1.5 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
+                      >
+                        ลบ
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
-          ) : filteredCars.length === 0 ? (
-            <div className="py-12 text-center text-sm text-slate-500">
-              ยังไม่มีรายการรถในระบบ หรือไม่พบรถที่ค้นหา
+
+            <div className="bg-white rounded-2xl border border-purple-300 p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-extrabold text-purple-950">
+                    เพิ่มรถเข้าสต๊อกใหม่ (ช่องข้อมูลรถทั้งหมด)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    ย่อขนาดรูปอัตโนมัติให้คมชัดและอัปโหลดได้ทีละหลายรูป (20+ รูป)
+                  </p>
+                </div>
+                <span className="text-xs text-slate-500">
+                  บันทึกอัตโนมัติในเบราว์เซอร์นี้
+                </span>
+              </div>
+
+              <form
+                onSubmit={handleAddCar}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"
+              >
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    รหัสรถ
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="เช่น MT-004 (เว้นว่างได้)"
+                    value={carCodeInput}
+                    onChange={(e) => setCarCodeInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    ประเภทรถ
+                  </label>
+                  <select
+                    value={bodyTypeInput}
+                    onChange={(e) => setBodyTypeInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    {BODY_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    ยี่ห้อรถ *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="เช่น Honda"
+                    value={brandInput}
+                    onChange={(e) => setBrandInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    รุ่นรถ *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="เช่น City Hatchback 1.0 Turbo"
+                    value={modelInput}
+                    onChange={(e) => setModelInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    ปี ค.ศ.
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="เช่น 2023"
+                    value={yearInput}
+                    onChange={(e) => setYearInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    สีรถ
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="เช่น ขาวมุก"
+                    value={colorInput}
+                    onChange={(e) => setColorInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    เลขไมล์ (กม.)
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="เช่น 42000"
+                    value={mileageInput}
+                    onChange={(e) => setMileageInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    ราคาขาย (บาท)
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="เช่น 459000"
+                    value={priceInput}
+                    onChange={(e) => setPriceInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    ผ่อน/เดือนโดยประมาณ (บาท)
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="เช่น 8400 (ถ้ามี)"
+                    value={installmentInput}
+                    onChange={(e) => setInstallmentInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    สถานะรถ
+                  </label>
+                  <select
+                    value={statusInput}
+                    onChange={(e) => setStatusInput(e.target.value as CarStatus)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    <option value="available">พร้อมขาย</option>
+                    <option value="reserved">จองแล้ว</option>
+                    <option value="sold">ขายแล้ว (ซ่อนจากหน้าหลัก)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    ระบบเกียร์
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="เช่น เกียร์ออโต้ CVT"
+                    value={transmissionInput}
+                    onChange={(e) => setTransmissionInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    เชื้อเพลิง
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="เช่น เบนซิน / ดีเซล"
+                    value={fuelInput}
+                    onChange={(e) => setFuelInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    เลขทะเบียน
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="เช่น กข 1234 กทม."
+                    value={plateInput}
+                    onChange={(e) => setPlateInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div className="space-y-2 sm:col-span-2 lg:col-span-3">
+                  <label className="block text-xs font-bold text-slate-700">
+                    รูปภาพรถ (เลือกได้หลายรูปพร้อมกัน)
+                  </label>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleImageFileChange}
+                    className="hidden"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={imageLoading}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-3.5 py-2.5 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-sm font-semibold cursor-pointer transition disabled:opacity-50"
+                    >
+                      {imageLoading
+                        ? 'กำลังย่อและโหลดรูป...'
+                        : 'เลือกรูปจากไฟล์ (เลือกได้หลายรูป)'}
+                    </button>
+                    {imageListInput.length > 0 && (
+                      <>
+                        <span className="text-xs font-bold text-purple-900">
+                          พร้อมบันทึก {imageListInput.length} รูป
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleClearSelectedImages}
+                          className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+                        >
+                          ลบรูปทั้งหมด
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {imageListInput.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {imageListInput.map((src, idx) => (
+                        <div
+                          key={`${idx}-${src.slice(0, 24)}`}
+                          className="relative w-16 h-16 rounded-xl overflow-hidden border border-purple-200 bg-slate-100"
+                        >
+                          <img
+                            src={src}
+                            alt={`ตัวอย่างรูปรถ ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveImageAt(idx)}
+                            title="ลบรูปนี้"
+                            className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold flex items-center justify-center shadow-xs cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {imageError && (
+                    <p className="text-xs text-rose-600 font-medium">{imageError}</p>
+                  )}
+                </div>
+
+                <div className="sm:col-span-2 lg:col-span-4 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-xs font-bold text-slate-700">
+                      หมายเหตุเพิ่มเติม / รายละเอียดรถยนต์ (Car Details)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setNoteInput(CAR_DETAILS_TEMPLATE)}
+                      className="px-2.5 py-1 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-950 text-[11px] font-bold cursor-pointer transition"
+                    >
+                      + ใส่เทมเพลตรายละเอียดรถ (ขึ้นบรรทัดใหม่)
+                    </button>
+                  </div>
+                  <textarea
+                    rows={10}
+                    placeholder={CAR_DETAILS_TEMPLATE}
+                    value={noteInput}
+                    onChange={(e) => setNoteInput(e.target.value)}
+                    className="w-full px-4 py-3 rounded-2xl border border-slate-300 text-sm leading-relaxed whitespace-pre-wrap resize-y min-h-[210px]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold transition cursor-pointer sm:col-span-2 lg:col-span-4"
+                >
+                  + บันทึกรถลงสต๊อก
+                </button>
+              </form>
+            </div>
+          </section>
+        )}
+
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          <form
+            onSubmit={handleApplyTypeAndBudgetSearch}
+            className="bg-gradient-to-br from-purple-100 via-purple-50 to-purple-100 text-purple-950 rounded-2xl shadow-xs border border-purple-200/90 overflow-hidden flex"
+          >
+            <button
+              type="button"
+              onClick={() => setShowPromoModal(true)}
+              title="คลิกดูรูปแก้วน้ำที่ระลึกและรายละเอียดโปรโมชัน"
+              className="w-12 sm:w-14 shrink-0 bg-gradient-to-b from-amber-200 via-amber-100 to-purple-200 hover:from-amber-300 hover:to-purple-300 border-r border-amber-300/90 flex flex-col items-center justify-center py-3 px-1 text-purple-950 transition cursor-pointer"
+            >
+              <span className="text-[11px] font-extrabold tracking-tight text-center leading-tight">
+                โปร &amp;
+                <br />
+                แจกแก้ว
+              </span>
+            </button>
+
+            <div className="flex-1 p-5 space-y-3.5 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold text-purple-950">
+                  ค้นหาตามประเภทรถและเรทผ่อน
+                </h2>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPromoModal(true)}
+                    className="inline-flex items-center gap-1.5 text-xs font-extrabold px-2.5 py-1 rounded-full bg-amber-200/90 hover:bg-amber-300 text-purple-950 border border-amber-300 cursor-pointer transition"
+                  >
+                    <span>โปรแจกแก้วน้ำ (ดูรูป)</span>
+                  </button>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={handleResetAllFilters}
+                      className="text-xs font-bold text-purple-700 hover:text-purple-950 underline cursor-pointer"
+                    >
+                      ล้างตัวกรอง
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <select
+                  value={draftBodyType}
+                  onChange={(e) => setDraftBodyType(e.target.value)}
+                  aria-label="ประเภทรถ"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border border-purple-200 focus:border-purple-400 focus:outline-none"
+                >
+                  <option value="all">ประเภทรถ (ทั้งหมด)</option>
+                  {BODY_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={draftBudget}
+                  onChange={(e) => setDraftBudget(e.target.value)}
+                  aria-label="งบประมาณ"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border border-purple-200 focus:border-purple-400 focus:outline-none"
+                >
+                  {BUDGET_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedSearch((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-800 hover:text-purple-950 transition cursor-pointer"
+                >
+                  <span>ค้นหาขั้นสูง</span>
+                  <span>{showAdvancedSearch ? 'ซ่อน' : 'เพิ่มเติม'}</span>
+                </button>
+              </div>
+
+              {showAdvancedSearch && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-purple-200">
+                  <select
+                    value={draftBrand}
+                    onChange={(e) => setDraftBrand(e.target.value)}
+                    aria-label="ยี่ห้อรถ"
+                    className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
+                  >
+                    <option value="all">ทุกยี่ห้อ</option>
+                    {brands.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={draftInstallment}
+                    onChange={(e) => setDraftInstallment(e.target.value)}
+                    aria-label="เรทผ่อนต่อเดือน"
+                    className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
+                  >
+                    {INSTALLMENT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={draftStatus}
+                    onChange={(e) =>
+                      setDraftStatus(e.target.value as 'all' | CarStatus)
+                    }
+                    aria-label="สถานะรถ"
+                    className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-medium border border-purple-200"
+                  >
+                    <option value="all">ทุกสถานะ</option>
+                    <option value="available">พร้อมขาย</option>
+                    <option value="reserved">จองแล้ว</option>
+                    {isAdmin && <option value="sold">ขายแล้ว</option>}
+                  </select>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full py-2.5 px-4 rounded-xl bg-amber-200 hover:bg-amber-300 text-purple-950 border border-amber-300 font-extrabold text-sm flex items-center justify-center gap-2 shadow-2xs transition cursor-pointer"
+              >
+                <span>ค้นหา</span>
+              </button>
+            </div>
+          </form>
+
+          <form
+            onSubmit={handleApplyCodeOrPlateSearch}
+            className="bg-gradient-to-br from-purple-100 via-purple-50 to-purple-100 text-purple-950 rounded-2xl p-5 shadow-xs border border-purple-200/90 space-y-3.5"
+          >
+            <label
+              htmlFor="search-code-plate"
+              className="block text-base font-extrabold text-purple-950"
+            >
+              ค้นหาจากรหัสรถหรือทะเบียน
+            </label>
+
+            <input
+              id="search-code-plate"
+              type="text"
+              placeholder="กรอกรหัสรถ (เช่น MT-001) เลขทะเบียน หรือรุ่นรถ..."
+              value={draftCodeOrPlate}
+              onChange={(e) => setDraftCodeOrPlate(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium border border-purple-200 focus:outline-none focus:ring-2 focus:ring-amber-300"
+            />
+
+            <p className="text-xs text-purple-800/85 font-medium">
+              ค้นหาด่วนได้ทั้งรหัสประจำรถ ป้ายทะเบียน ยี่ห้อ หรือสีรถ
+            </p>
+
+            <button
+              type="submit"
+              className="w-full py-2.5 px-4 rounded-xl bg-amber-200 hover:bg-amber-300 text-purple-950 border border-amber-300 font-extrabold text-sm flex items-center justify-center gap-2 shadow-2xs transition cursor-pointer"
+            >
+              <span>ค้นหา</span>
+            </button>
+          </form>
+        </section>
+
+        <section ref={resultsSectionRef} className="space-y-3">
+          {hasActiveFilters && (
+            <div className="flex items-center justify-between text-xs text-slate-600 px-1">
+              <span>พบรถที่ตรงเงื่อนไข {filteredCars.length} คัน</span>
+              <button
+                type="button"
+                onClick={handleResetAllFilters}
+                className="text-purple-800 font-bold hover:underline cursor-pointer"
+              >
+                แสดงรถทั้งหมด ({visibleBaseCars.length} คัน)
+              </button>
+            </div>
+          )}
+
+          {filteredCars.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
+              <p className="text-slate-500">
+                ไม่พบข้อมูลรถยนต์ที่ตรงกับเงื่อนไขการค้นหา
+              </p>
+              <button
+                type="button"
+                onClick={handleResetAllFilters}
+                className="px-4 py-2 rounded-xl bg-purple-900 text-white text-xs font-bold cursor-pointer"
+              >
+                ล้างตัวกรองเพื่อดูรถทั้งหมด
+              </button>
             </div>
           ) : (
-            <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredCars.map((car) => (
-                <article
-                  key={car.id}
-                  className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-purple-300"
-                >
-                  <div>
-                    <div className="aspect-video w-full bg-slate-100">
-                      {car.image_url ? (
-                        <img
-                          src={car.image_url}
-                          alt={car.title}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-xs text-slate-400">
-                          MATUROD CAR CENTER
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredCars.map((car) => {
+                const st = STATUS_LABEL[car.status];
+                const carImages = getCarImages(car);
+                const currentImgIdx =
+                  carImages.length > 0
+                    ? (cardImageIndexes[car.id] || 0) % carImages.length
+                    : 0;
+                const displayImg = carImages[currentImgIdx] || '';
+
+                return (
+                  <article
+                    key={car.id}
+                    className={`bg-white rounded-2xl border overflow-hidden shadow-2xs hover:shadow-md transition flex flex-col justify-between ${
+                      car.status === 'sold'
+                        ? 'border-rose-300 opacity-85'
+                        : 'border-purple-200/80'
+                    }`}
+                  >
+                    <div>
+                      <div className="bg-purple-950 border-b border-purple-200">
+                        <div className="aspect-[16/10] bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 flex items-center justify-center overflow-hidden relative">
+                          {car.car_code && (
+                            <span className="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-lg bg-purple-950/90 text-amber-300 border border-amber-400/40 text-xs font-extrabold shadow-xs">
+                              {car.car_code}
+                            </span>
+                          )}
+
+                          {displayImg ? (
+                            <>
+                              <img
+                                src={displayImg}
+                                alt={`${car.brand} ${car.model} รูปที่ ${currentImgIdx + 1}`}
+                                onClick={() => openCarDetail(car, currentImgIdx)}
+                                title="คลิกเพื่อเปิดหน้าดูรูปทั้งหมด รายละเอียด และนัดหมายดูรถ"
+                                className="w-full h-full object-cover cursor-pointer"
+                              />
+                              {!logoBroken && (
+                                <img
+                                  src={DEALER_INFO.logoSrc}
+                                  alt={DEALER_INFO.brandName}
+                                  onError={() => setLogoBroken(true)}
+                                  className="absolute top-2.5 right-2.5 z-10 w-10 h-10 rounded-xl object-contain bg-purple-950/90 border border-amber-300/60 p-1 shadow-md"
+                                />
+                              )}
+                              {carImages.length > 1 && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleCycleCardImage(
+                                        car.id,
+                                        carImages.length,
+                                        -1
+                                      );
+                                    }}
+                                    aria-label="รูปก่อนหน้า"
+                                    className="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 text-white text-sm font-bold flex items-center justify-center cursor-pointer"
+                                  >
+                                    ‹
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleCycleCardImage(
+                                        car.id,
+                                        carImages.length,
+                                        1
+                                      );
+                                    }}
+                                    aria-label="รูปถัดไป"
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 text-white text-sm font-bold flex items-center justify-center cursor-pointer"
+                                  >
+                                    ›
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openCarDetail(car, currentImgIdx)}
+                                    className="absolute bottom-2 right-2.5 z-10 px-2.5 py-0.5 rounded-md bg-black/70 hover:bg-purple-900 text-white text-[11px] font-bold cursor-pointer transition"
+                                  >
+                                    {currentImgIdx + 1}/{carImages.length} รูป
+                                  </button>
+                                </>
+                              )}
+                            </>
+                          ) : (
+                            <div
+                              onClick={() => openCarDetail(car, 0)}
+                              title="คลิกเพื่อเปิดหน้ารายละเอียดและนัดหมายดูรถ"
+                              className="flex flex-col items-center justify-center text-center px-4 py-3 cursor-pointer"
+                            >
+                              {!logoBroken ? (
+                                <img
+                                  src={DEALER_INFO.logoSrc}
+                                  alt={DEALER_INFO.brandName}
+                                  onError={() => setLogoBroken(true)}
+                                  className="w-20 h-20 rounded-2xl object-contain bg-purple-950 border border-amber-300/50 p-1.5 shadow-md"
+                                />
+                              ) : (
+                                <div className="w-16 h-16 rounded-2xl bg-purple-900 text-amber-300 border border-amber-300/50 flex items-center justify-center font-extrabold text-lg">
+                                  MC
+                                </div>
+                              )}
+                              <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 mt-2">
+                                {DEALER_INFO.brandName}
+                              </p>
+                              <p className="text-xs font-semibold text-purple-100 mt-0.5 line-clamp-1">
+                                {car.brand} {car.model} ({car.year})
+                              </p>
+                            </div>
+                          )}
+                        </div>
+
+                        {carImages.length > 1 && (
+                          <div className="p-2 bg-purple-950 grid grid-cols-5 gap-1.5">
+                            {carImages.slice(0, 9).map((imgSrc, idx) => (
+                              <button
+                                key={`${car.id}-thumb-${idx}`}
+                                type="button"
+                                onClick={() => handleSelectCardImage(car.id, idx)}
+                                aria-label={`เลือกรูปที่ ${idx + 1}`}
+                                className={`aspect-[4/3] rounded-md overflow-hidden border transition cursor-pointer ${
+                                  currentImgIdx === idx
+                                    ? 'border-amber-300 ring-1 ring-amber-300'
+                                    : 'border-purple-700 opacity-75 hover:opacity-100'
+                                }`}
+                              >
+                                <img
+                                  src={imgSrc}
+                                  alt={`${car.brand} ${car.model} รูปย่อ ${idx + 1}`}
+                                  className="w-full h-full object-cover"
+                                />
+                              </button>
+                            ))}
+                            {carImages.length > 9 ? (
+                              <button
+                                type="button"
+                                onClick={() => openCarDetail(car, currentImgIdx)}
+                                className="aspect-[4/3] rounded-md bg-amber-300 hover:bg-amber-200 text-purple-950 text-[10px] font-extrabold flex items-center justify-center cursor-pointer"
+                              >
+                                +{carImages.length - 9} รูป
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openCarDetail(car, currentImgIdx)}
+                                className="aspect-[4/3] rounded-md bg-purple-900 hover:bg-purple-800 text-amber-300 border border-purple-700 text-[10px] font-extrabold flex items-center justify-center cursor-pointer"
+                              >
+                                ทั้งหมด
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-bold text-purple-800">
+                              {car.brand} - ปี {car.year}
+                              {car.body_type ? ` - ${car.body_type}` : ''}
+                            </p>
+                            <h2 className="text-lg font-extrabold text-slate-900 leading-snug">
+                              {car.model}
+                            </h2>
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full border shrink-0 ${st.badge}`}
+                          >
+                            <span className={`w-2 h-2 rounded-full ${st.dot}`} />
+                            {st.text}
+                          </span>
+                        </div>
+
+                        <div>
+                          <p className="text-xl font-extrabold text-purple-950">
+                            {car.price
+                              ? `${car.price.toLocaleString()} บาท`
+                              : 'สอบถามราคา'}
+                          </p>
+                          {car.monthly_installment ? (
+                            <p className="text-xs text-slate-600 font-medium">
+                              ผ่อนประมาณ{' '}
+                              {car.monthly_installment.toLocaleString()}{' '}
+                              บาท/เดือน
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1.5 text-xs text-slate-700 bg-purple-50/50 p-3 rounded-xl border border-purple-100">
+                          <span>สี: {car.color}</span>
+                          <span>ไมล์: {car.mileage.toLocaleString()} กม.</span>
+                          <span>เกียร์: {car.transmission}</span>
+                          <span>ทะเบียน: {car.plate}</span>
+                        </div>
+
+                        {car.note && (
+                          <p className="text-xs text-slate-600 whitespace-pre-line line-clamp-4 leading-relaxed">
+                            {car.note}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="px-4 pb-4 pt-1 space-y-2">
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openCarDetail(car, currentImgIdx)}
+                          className="flex-1 py-2 px-3 rounded-xl border border-purple-300 text-purple-950 hover:bg-purple-50 text-xs font-bold transition cursor-pointer"
+                        >
+                          รายละเอียด / ดูรูป ({carImages.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyInquiry(car)}
+                          className="flex-1 py-2 px-3 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold transition cursor-pointer"
+                        >
+                          {copiedId === car.id
+                            ? 'คัดลอกข้อความแล้ว!'
+                            : 'ก๊อปข้อความทักแชต'}
+                        </button>
+                      </div>
+
+                      {isAdmin && (
+                        <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                          <select
+                            value={car.status}
+                            onChange={(e) =>
+                              handleStatusChange(
+                                car.id,
+                                e.target.value as CarStatus
+                              )
+                            }
+                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                          >
+                            <option value="available">พร้อมขาย</option>
+                            <option value="reserved">จองแล้ว</option>
+                            <option value="sold">
+                              ขายแล้ว (ซ่อนจากหน้าหลัก)
+                            </option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditCar(car)}
+                            className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-purple-950 border border-amber-300 text-xs font-bold cursor-pointer"
+                          >
+                            แก้ไข ({carImages.length} รูป)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCar(car.id)}
+                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer"
+                          >
+                            ลบ
+                          </button>
                         </div>
                       )}
                     </div>
-                    <div className="p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-semibold text-purple-900">
-                          {car.status || "พร้อมขาย"}
-                        </span>
-                        {car.year && (
-                          <span className="text-xs text-slate-500">ปี {car.year}</span>
-                        )}
-                      </div>
-                      <h3 className="mt-2 text-base font-bold text-slate-900">
-                        {car.title}
-                      </h3>
-                      {car.mileage !== undefined && (
-                        <p className="mt-1 text-xs text-slate-500">
-                          เลขไมล์: {formatBaht(car.mileage)} กม.
-                        </p>
-                      )}
-                      {car.description && (
-                        <p className="mt-2 line-clamp-2 text-xs text-slate-600">
-                          {car.description}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
-                    <div>
-                      <p className="text-[11px] text-slate-500">ราคาขาย</p>
-                      <p className="text-base font-bold text-purple-900">
-                        ฿{formatBaht(car.price)}
-                      </p>
-                    </div>
-                    <a
-                      href={LINE_URL}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-lg bg-purple-900 px-3 py-2 text-xs font-semibold text-white hover:bg-purple-800"
-                    >
-                      สอบถามคันนี้
-                    </a>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
 
-        {/* ตัวคำนวณค่างวดเบื้องต้น */}
-        <section className="rounded-2xl border border-purple-100 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-purple-950">คำนวณค่างวดโดยประมาณ</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            ตัวเลขเบื้องต้นเพื่อประกอบการวางแผน สามารถปรับยอดจัดและงวดผ่อนได้ตามจริง
-          </p>
-
-          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="block text-xs font-medium text-slate-700">
-              ราคารถ (บาท)
-              <input
-                type="number"
-                value={carPrice}
-                onChange={(e) => setCarPrice(Number(e.target.value) || 0)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-            </label>
-
-            <label className="block text-xs font-medium text-slate-700">
-              เงินดาวน์ (บาท)
-              <input
-                type="number"
-                value={downPayment}
-                onChange={(e) => setDownPayment(Number(e.target.value) || 0)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-            </label>
-
-            <label className="block text-xs font-medium text-slate-700">
-              จำนวนงวด (เดือน)
-              <select
-                value={months}
-                onChange={(e) => setMonths(Number(e.target.value))}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value={48}>48 งวด (4 ปี)</option>
-                <option value={60}>60 งวด (5 ปี)</option>
-                <option value={72}>72 งวด (6 ปี)</option>
-                <option value={84}>84 งวด (7 ปี)</option>
-              </select>
-            </label>
-
-            <label className="block text-xs font-medium text-slate-700">
-              ดอกเบี้ยต่อปี (%)
-              <input
-                type="number"
-                step="0.01"
-                value={interestRate}
-                onChange={(e) => setInterestRate(Number(e.target.value) || 0)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-            </label>
+        <section
+          ref={calculatorSectionRef}
+          className="bg-white rounded-3xl border border-purple-200 p-6 sm:p-8 shadow-xs space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-100 pb-4">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-purple-800">
+                INSTALLMENT CALCULATOR - รวม VAT 7%
+              </p>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-950 mt-0.5">
+                คำนวณค่างวดเบื้องต้น (รวม VAT 7%)
+              </h2>
+            </div>
+            <span className="text-xs text-slate-500">
+              *คำนวณรวม VAT 7% แล้ว เงื่อนไขจริงขึ้นอยู่กับไฟแนนซ์และเครดิตผู้เช่าซื้อ
+            </span>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-purple-50 p-4">
-            <div>
-              <p className="text-xs text-purple-800">ค่างวดต่อเดือนโดยประมาณ (รวม VAT 7%)</p>
-              <p className="text-2xl font-extrabold text-purple-950">
-                ฿{formatBaht(monthlyInstallment)} / เดือน
-              </p>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-center">
+            <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  ราคารถ (บาท)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={calcPrice}
+                  onChange={(e) => setCalcPrice(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  เงินดาวน์ (บาท) - ใส่ 0 หากฟรีดาวน์
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={calcDown}
+                  onChange={(e) => setCalcDown(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  ระยะเวลาผ่อน (งวด)
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {TERM_MONTH_OPTIONS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setCalcMonths(m)}
+                      className={`py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                        calcMonths === m
+                          ? 'bg-purple-900 text-white border-purple-900'
+                          : 'bg-purple-50 text-purple-950 border-purple-200 hover:bg-purple-100'
+                      }`}
+                    >
+                      {m} งวด
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  อัตราดอกเบี้ยโดยประมาณ (%/ปี)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  step={0.1}
+                  value={calcInterest}
+                  onChange={(e) => setCalcInterest(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+                />
+              </div>
             </div>
+
+            <div className="bg-purple-50 border border-purple-200 rounded-2xl p-5 space-y-2.5">
+              <div className="flex justify-between text-xs text-slate-600">
+                <span>ยอดจัดไฟแนนซ์:</span>
+                <span className="font-bold text-slate-900">
+                  {standaloneFinanceResult.loanAmount.toLocaleString()} บาท
+                </span>
+              </div>
+              <div className="flex justify-between text-xs text-slate-600">
+                <span>ระยะเวลาผ่อน:</span>
+                <span className="font-bold text-slate-900">
+                  {calcMonths} งวด ({calcMonths / 12} ปี)
+                </span>
+              </div>
+              <div className="flex justify-between text-xs text-slate-600">
+                <span>ค่างวดก่อน VAT:</span>
+                <span className="font-semibold text-slate-700">
+                  {standaloneFinanceResult.monthlyBeforeVat.toLocaleString()}{' '}
+                  บาท/เดือน
+                </span>
+              </div>
+              <div className="pt-2 border-t border-purple-200">
+                <p className="text-xs font-bold text-purple-900">
+                  ค่างวดโดยประมาณ (รวม VAT 7%)
+                </p>
+                <p className="text-3xl font-extrabold text-purple-950 mt-0.5">
+                  {standaloneFinanceResult.monthly.toLocaleString()}{' '}
+                  <span className="text-sm font-bold text-slate-700">
+                    บาท/เดือน
+                  </span>
+                </p>
+              </div>
+              <a
+                href={DEALER_INFO.lineUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block w-full text-center py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+              >
+                ปรึกษาจัดไฟแนนซ์ทาง LINE
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <section
+          ref={guaranteeSectionRef}
+          className="bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white rounded-3xl p-6 sm:p-8 shadow-md border border-purple-800 space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-800/80 pb-4">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                {DEALER_INFO.brandName} GUARANTEE
+              </p>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5">
+                มาตรฐานการรับประกันจาก {DEALER_INFO.shopName}
+              </h2>
+            </div>
+            <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/40 text-amber-200 text-xs font-bold">
+              ตรวจสอบคุณภาพก่อนส่งมอบทุกคัน
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {GUARANTEE_ITEMS.map((item) => (
+              <div
+                key={item.title}
+                className="bg-white/10 backdrop-blur-xs border border-purple-700/80 rounded-2xl p-4 space-y-1.5"
+              >
+                <h3 className="text-base font-extrabold text-amber-300">
+                  {item.title}
+                </h3>
+                <p className="text-sm text-purple-100 leading-relaxed">
+                  {item.description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section
+          ref={locationSectionRef}
+          className="bg-white rounded-3xl border border-purple-200 overflow-hidden shadow-xs"
+        >
+          <div className="relative h-80 sm:h-96 w-full bg-slate-100">
+            <iframe
+              title={`แผนที่ ${DEALER_INFO.shopName}`}
+              src={DEALER_INFO.mapEmbedUrl}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              className="w-full h-full border-0"
+            />
+
+            <div className="hidden sm:block absolute top-4 left-4 z-10 max-w-xs bg-white/95 backdrop-blur-xs rounded-xl border border-slate-200 p-3.5 shadow-md space-y-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900 leading-snug">
+                  {DEALER_INFO.shopName} ({DEALER_INFO.brandName})
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                  {DEALER_INFO.location}
+                </p>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <a
+                  href={DEALER_INFO.mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition"
+                >
+                  <span>เปิดใน Maps</span>
+                </a>
+                <span className="text-[11px] text-slate-500 font-medium">
+                  {DEALER_INFO.openHours}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="px-5 py-3.5 bg-purple-50/70 border-t border-purple-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+            <p className="text-slate-700 font-medium">
+              <strong className="text-purple-950">โลเคชั่นร้าน:</strong>{' '}
+              {DEALER_INFO.location}
+            </p>
             <a
-              href={LINE_URL}
+              href={DEALER_INFO.mapsUrl}
               target="_blank"
-              rel="noreferrer"
-              className="rounded-xl bg-purple-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-purple-800"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold transition shrink-0"
             >
-              ขอใบเสนอราคาไฟแนนซ์
+              เปิดใน Maps ({DEALER_INFO.mapsUrl})
             </a>
           </div>
         </section>
-      </div>
-    </main>
+      </main>
+
+      <footer className="bg-purple-950 text-purple-200 border-t border-purple-900 mt-8">
+        <div className="max-w-6xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+          <div className="text-center sm:text-left space-y-0.5">
+            <p className="font-bold text-white">
+              2026 {DEALER_INFO.shopName} ({DEALER_INFO.brandName})
+            </p>
+            <p className="text-purple-300/80">{DEALER_INFO.location}</p>
+            <p className="text-amber-300/95 font-semibold">
+              ติดต่อสอบถาม: {DEALER_INFO.phones[0].display} (
+              {DEALER_INFO.phones[0].name}) | {DEALER_INFO.phones[1].display} (
+              {DEALER_INFO.phones[1].name})
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleToggleAdminButton}
+            className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer self-end sm:self-auto ${
+              isAdmin
+                ? 'bg-amber-300 hover:bg-amber-200 text-purple-950 border-amber-400 font-bold'
+                : 'bg-purple-900/70 hover:bg-purple-800 text-purple-300 border-purple-800/90'
+            }`}
+          >
+            {isAdmin ? 'ล็อกสิทธิ์จัดการสต๊อก' : 'จัดการสต๊อก'}
+          </button>
+        </div>
+      </footer>
+
+      {isAdmin && editingCarId && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setEditingCarId(null)}
+        >
+          <form
+            onSubmit={handleSaveEditedCar}
+            className="bg-white rounded-2xl max-w-3xl w-full p-6 space-y-4 shadow-2xl border border-purple-200 my-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-purple-950">
+                  แก้ไขข้อมูลรถในสต๊อก (ช่องข้อมูลรถทั้งหมด)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  อัปเดตรายละเอียด ราคา สถานะ และรูปภาพหลายรูปของรถคันนี้
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingCarId(null)}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                ปิด
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  รหัสรถ
+                </label>
+                <input
+                  type="text"
+                  value={editCarCode}
+                  onChange={(e) => setEditCarCode(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  ประเภทรถ
+                </label>
+                <select
+                  value={editBodyType}
+                  onChange={(e) => setEditBodyType(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  {BODY_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  ยี่ห้อ
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editBrand}
+                  onChange={(e) => setEditBrand(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  รุ่นรถ
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editModel}
+                  onChange={(e) => setEditModel(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  ปี ค.ศ.
+                </label>
+                <input
+                  type="number"
+                  value={editYear}
+                  onChange={(e) => setEditYear(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  สีรถ
+                </label>
+                <input
+                  type="text"
+                  value={editColor}
+                  onChange={(e) => setEditColor(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  เลขไมล์ (กม.)
+                </label>
+                <input
+                  type="number"
+                  value={editMileage}
+                  onChange={(e) => setEditMileage(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  ราคาขาย (บาท)
+                </label>
+                <input
+                  type="number"
+                  value={editPrice}
+                  onChange={(e) => setEditPrice(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  ผ่อน/เดือนโดยประมาณ (บาท)
+                </label>
+                <input
+                  type="number"
+                  value={editInstallment}
+                  onChange={(e) => setEditInstallment(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  สถานะรถ
+                </label>
+                <select
+                  value={editStatus}
+                  onChange={(e) => setEditStatus(e.target.value as CarStatus)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value="available">พร้อมขาย</option>
+                  <option value="reserved">จองแล้ว</option>
+                  <option value="sold">ขายแล้ว (ซ่อนจากหน้าหลัก)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  เกียร์
+                </label>
+                <input
+                  type="text"
+                  value={editTransmission}
+                  onChange={(e) => setEditTransmission(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  เชื้อเพลิง
+                </label>
+                <input
+                  type="text"
+                  value={editFuel}
+                  onChange={(e) => setEditFuel(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  เลขทะเบียน
+                </label>
+                <input
+                  type="text"
+                  value={editPlate}
+                  onChange={(e) => setEditPlate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2 space-y-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  รูปภาพรถ ({editImages.length} รูป)
+                </label>
+                <input
+                  ref={editFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleEditImageFileChange}
+                  className="hidden"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={editImageLoading}
+                    onClick={() => editFileInputRef.current?.click()}
+                    className="px-3.5 py-2 rounded-xl border border-purple-400 bg-purple-50 hover:bg-purple-100 text-purple-950 text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {editImageLoading
+                      ? 'กำลังโหลดรูป...'
+                      : '+ เพิ่มรูปเพิ่ม (เลือกได้หลายรูป)'}
+                  </button>
+                  {editImages.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setEditImages([])}
+                      className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+                    >
+                      ลบรูปทั้งหมด
+                    </button>
+                  )}
+                </div>
+
+                {editImages.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1 max-h-48 overflow-y-auto">
+                    {editImages.map((src, idx) => (
+                      <div
+                        key={`${idx}-${src.slice(0, 24)}`}
+                        className="relative w-16 h-16 rounded-xl overflow-hidden border border-purple-200 bg-slate-100"
+                      >
+                        <img
+                          src={src}
+                          alt={`รูปรถที่ ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveEditImageAt(idx)}
+                          title="ลบรูปนี้"
+                          className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold flex items-center justify-center shadow-xs cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {editImageError && (
+                  <p className="text-xs text-rose-600 font-medium">
+                    {editImageError}
+                  </p>
+                )}
+              </div>
+
+              <div className="sm:col-span-2 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-bold text-slate-700">
+                    หมายเหตุเพิ่มเติม / รายละเอียดรถยนต์ (Car Details)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setEditNote(CAR_DETAILS_TEMPLATE)}
+                    className="px-2.5 py-1 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-950 text-[11px] font-bold cursor-pointer transition"
+                  >
+                    + ใส่เทมเพลตรายละเอียดรถ (ขึ้นบรรทัดใหม่)
+                  </button>
+                </div>
+                <textarea
+                  rows={12}
+                  placeholder={CAR_DETAILS_TEMPLATE}
+                  value={editNote}
+                  onChange={(e) => setEditNote(e.target.value)}
+                  className="w-full px-4 py-3 rounded-2xl border border-slate-300 text-sm leading-relaxed whitespace-pre-wrap resize-y min-h-[240px]"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setEditingCarId(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold cursor-pointer"
+              >
+                บันทึกการแก้ไข ({editImages.length} รูป)
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showPromoModal && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setShowPromoModal(false)}
+        >
+          <div
+            className="bg-gradient-to-b from-purple-50 to-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl border border-purple-200 my-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-200 text-purple-950 border border-amber-300">
+                  {promo.sideLabel}
+                </span>
+                <h3 className="text-lg font-extrabold text-purple-950 mt-2">
+                  {promo.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPromoModal(false)}
+                className="px-2.5 py-1 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-900 text-sm font-bold cursor-pointer"
+              >
+                ปิดหน้าต่าง
+              </button>
+            </div>
+
+            {promo.imageUrl && !promoImgBroken ? (
+              <div className="rounded-2xl overflow-hidden border-2 border-amber-300/80 bg-white shadow-xs">
+                <img
+                  src={promo.imageUrl}
+                  alt={promo.title}
+                  onError={() => setPromoImgBroken(true)}
+                  className="w-full max-h-72 object-contain bg-purple-950/5"
+                />
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-100 via-white to-amber-100 p-6 flex flex-col items-center justify-center text-center">
+                <p className="text-sm font-extrabold text-purple-950">
+                  แก้วน้ำที่ระลึก {DEALER_INFO.brandName}
+                </p>
+                <p className="text-xs text-purple-800 mt-0.5">
+                  ของขวัญพิเศษสำหรับลูกค้าที่ออกรถกับทางร้าน
+                </p>
+              </div>
+            )}
+
+            <p className="text-sm text-slate-700 font-medium leading-relaxed">
+              {promo.description}
+            </p>
+
+            <ul className="space-y-2 text-sm text-slate-800 bg-white p-4 rounded-xl border border-purple-200/80">
+              {promo.perks.map((perk) => (
+                <li key={perk} className="flex items-start gap-2 font-medium">
+                  <span className="text-amber-500 font-extrabold">*</span>
+                  <span>{perk}</span>
+                </li>
+              ))}
+            </ul>
+
+            <p className="text-xs text-slate-500">
+              *ของแถมมีจำนวนจำกัด เงื่อนไขเป็นไปตามที่ทางร้านกำหนด
+            </p>
+
+            <div className="flex gap-2 pt-1">
+              <a
+                href={DEALER_INFO.lineUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 text-center py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition"
+              >
+                ทัก LINE รับสิทธิ์โปรแจกแก้วน้ำ
+              </a>
+              <button
+                type="button"
+                onClick={() => setShowPromoModal(false)}
+                className="px-4 py-2.5 rounded-xl border border-purple-300 text-purple-950 text-sm font-bold cursor-pointer"
+              >
+                ปิด
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selectedCar && (
+        <div className="fixed inset-0 z-40 bg-purple-950/85 backdrop-blur-xs overflow-y-auto">
+          <div className="min-h-screen max-w-6xl mx-auto px-4 py-6 space-y-6">
+            <div className="bg-white rounded-2xl border border-purple-200 px-4 py-3.5 shadow-md flex flex-wrap items-center justify-between gap-3 sticky top-2 z-20">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCar(null)}
+                  className="px-3.5 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 text-amber-300 text-xs font-extrabold transition cursor-pointer shrink-0"
+                >
+                  ← กลับหน้าสต๊อกหลัก
+                </button>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-purple-800 truncate">
+                    {selectedCar.car_code ? `${selectedCar.car_code} - ` : ''}
+                    {selectedCar.brand} ปี {selectedCar.year}
+                  </p>
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-950 truncate">
+                    {selectedCar.model}
+                  </h2>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border ${
+                    STATUS_LABEL[selectedCar.status].badge
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      STATUS_LABEL[selectedCar.status].dot
+                    }`}
+                  />
+                  {STATUS_LABEL[selectedCar.status].text}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCar(null)}
+                  className="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  ปิดหน้านี้
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="bg-white rounded-2xl border border-purple-200 p-4 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-extrabold text-purple-950">
+                      รูปภาพรถยนต์ทั้งหมด ({selectedCarImages.length} รูป)
+                    </h3>
+                    {selectedCarImages.length > 0 && (
+                      <span className="text-xs font-bold text-slate-500">
+                        รูปที่ {modalImageIndex + 1} จาก {selectedCarImages.length}
+                      </span>
+                    )}
+                  </div>
+
+                  {activeModalImage ? (
+                    <div className="aspect-[16/10] rounded-2xl overflow-hidden bg-purple-950 border border-purple-200 relative">
+                      <img
+                        src={activeModalImage}
+                        alt={`${selectedCar.brand} ${selectedCar.model} รูปที่ ${modalImageIndex + 1}`}
+                        className="w-full h-full object-contain bg-purple-950"
+                      />
+                      {!logoBroken && (
+                        <img
+                          src={DEALER_INFO.logoSrc}
+                          alt={DEALER_INFO.brandName}
+                          onError={() => setLogoBroken(true)}
+                          className="absolute top-3 right-3 w-12 h-12 rounded-xl object-contain bg-purple-950/90 border border-amber-300/60 p-1 shadow-md"
+                        />
+                      )}
+                      {selectedCarImages.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setModalImageIndex(
+                                (prev) =>
+                                  (prev - 1 + selectedCarImages.length) %
+                                  selectedCarImages.length
+                              )
+                            }
+                            aria-label="ดูรูปก่อนหน้า"
+                            className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white text-lg font-bold flex items-center justify-center cursor-pointer"
+                          >
+                            ‹
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setModalImageIndex(
+                                (prev) => (prev + 1) % selectedCarImages.length
+                              )
+                            }
+                            aria-label="ดูรูปถัดไป"
+                            className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white text-lg font-bold flex items-center justify-center cursor-pointer"
+                          >
+                            ›
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="aspect-[16/10] rounded-2xl bg-gradient-to-br from-purple-950 via-purple-900 to-purple-950 text-white flex flex-col items-center justify-center p-6 text-center">
+                      {!logoBroken && (
+                        <img
+                          src={DEALER_INFO.logoSrc}
+                          alt={DEALER_INFO.brandName}
+                          onError={() => setLogoBroken(true)}
+                          className="w-20 h-20 rounded-2xl object-contain bg-purple-950 border border-amber-300/60 p-1.5 mb-2"
+                        />
+                      )}
+                      <p className="text-sm font-extrabold text-amber-300">
+                        {DEALER_INFO.brandName}
+                      </p>
+                      <p className="text-xs text-purple-200 mt-1">
+                        ยังไม่ได้อัปโหลดรูปภาพสำหรับรถคันนี้
+                      </p>
+                    </div>
+                  )}
+
+                  {selectedCarImages.length > 1 && (
+                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 pt-1">
+                      {selectedCarImages.map((imgSrc, idx) => (
+                        <button
+                          key={`${idx}-${imgSrc.slice(0, 24)}`}
+                          type="button"
+                          onClick={() => setModalImageIndex(idx)}
+                          className={`aspect-[4/3] rounded-xl overflow-hidden border-2 transition cursor-pointer ${
+                            modalImageIndex === idx
+                              ? 'border-purple-700 ring-2 ring-amber-300'
+                              : 'border-slate-200 opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          <img
+                            src={imgSrc}
+                            alt={`รูปย่อที่ ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-white rounded-2xl border border-purple-200 p-5 shadow-xs space-y-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-purple-100 pb-3">
+                    <div>
+                      <p className="text-xs font-bold text-purple-800">
+                        {selectedCar.brand} - ปี {selectedCar.year}
+                        {selectedCar.body_type ? ` - ${selectedCar.body_type}` : ''}
+                      </p>
+                      <h3 className="text-xl font-extrabold text-slate-950">
+                        {selectedCar.model}
+                      </h3>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-2xl font-extrabold text-purple-950">
+                        {selectedCar.price
+                          ? `${selectedCar.price.toLocaleString()} บาท`
+                          : 'สอบถามราคา'}
+                      </p>
+                      {selectedCar.monthly_installment ? (
+                        <p className="text-xs font-semibold text-slate-600">
+                          ผ่อนประมาณ{' '}
+                          {selectedCar.monthly_installment.toLocaleString()}{' '}
+                          บาท/เดือน
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-sm text-slate-700 bg-purple-50/50 p-4 rounded-xl border border-purple-100">
+                    <p>
+                      <strong>รหัสรถ:</strong> {selectedCar.car_code || '-'}
+                    </p>
+                    <p>
+                      <strong>สี:</strong> {selectedCar.color}
+                    </p>
+                    <p>
+                      <strong>เลขไมล์:</strong>{' '}
+                      {selectedCar.mileage.toLocaleString()} กม.
+                    </p>
+                    <p>
+                      <strong>เกียร์:</strong> {selectedCar.transmission}
+                    </p>
+                    <p>
+                      <strong>เชื้อเพลิง:</strong> {selectedCar.fuel}
+                    </p>
+                    <p>
+                      <strong>ทะเบียน:</strong> {selectedCar.plate}
+                    </p>
+                    {selectedCar.note && (
+                      <div className="col-span-2 sm:col-span-3 pt-2 border-t border-purple-100 space-y-1">
+                        <strong className="block">รายละเอียดเพิ่มเติม:</strong>
+                        <p className="whitespace-pre-line leading-relaxed text-slate-800">
+                          {selectedCar.note}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {selectedCar.price > 0 && (
+                    <div className="bg-purple-50/80 border border-purple-200 rounded-2xl p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-sm font-extrabold text-purple-950">
+                          คำนวณค่างวดเบื้องต้น (รวม VAT 7%)
+                        </h4>
+                        <span className="text-xs text-purple-800 font-semibold">
+                          ราคารถ {selectedCar.price.toLocaleString()} บาท
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            เงินดาวน์ (บาท)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={selectedCar.price}
+                            step={1000}
+                            value={modalDownPayment}
+                            onChange={(e) => setModalDownPayment(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            ดอกเบี้ยโดยประมาณ (%/ปี)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={20}
+                            step={0.1}
+                            value={modalInterest}
+                            onChange={(e) => setModalInterest(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          เลือกจำนวนงวดผ่อน
+                        </label>
+                        <div className="grid grid-cols-4 gap-2">
+                          {TERM_MONTH_OPTIONS.map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => setModalMonths(m)}
+                              className={`py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                                modalMonths === m
+                                  ? 'bg-purple-900 text-white border-purple-900'
+                                  : 'bg-white text-purple-950 border-purple-200 hover:bg-purple-100'
+                              }`}
+                            >
+                              {m} งวด
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-purple-200">
+                        <div className="text-xs text-slate-600 space-y-0.5">
+                          <p>
+                            ยอดจัด:{' '}
+                            <strong className="text-slate-900">
+                              {modalFinanceResult.loanAmount.toLocaleString()}{' '}
+                              บาท
+                            </strong>
+                          </p>
+                          <p>
+                            ก่อน VAT:{' '}
+                            <span>
+                              {modalFinanceResult.monthlyBeforeVat.toLocaleString()}{' '}
+                              บาท/เดือน
+                            </span>
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-xs text-purple-900 font-bold block">
+                            ผ่อนประมาณ (รวม VAT 7%)
+                          </span>
+                          <span className="text-xl font-extrabold text-purple-950">
+                            {modalFinanceResult.monthly.toLocaleString()}{' '}
+                            บาท/เดือน
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyInquiry(selectedCar, {
+                          downPayment: Number(modalDownPayment) || 0,
+                          months: modalMonths,
+                          monthly: modalFinanceResult.monthly,
+                        })
+                      }
+                      className="flex-1 py-2.5 px-4 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs sm:text-sm font-bold cursor-pointer"
+                    >
+                      {copiedId === selectedCar.id
+                        ? 'คัดลอกข้อความพร้อมยอดผ่อนแล้ว!'
+                        : 'ก๊อปข้อความทักแชต (แนบยอดผ่อน)'}
+                    </button>
+                    <a
+                      href={DEALER_INFO.lineUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold"
+                    >
+                      เปิด LINE
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 space-y-4">
+                <form
+                  onSubmit={handleConfirmBooking}
+                  className="bg-white rounded-2xl border-2 border-amber-300 p-5 shadow-md space-y-3.5"
+                >
+                  <div className="border-b border-purple-100 pb-3">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-200 text-purple-950">
+                      BOOK TEST DRIVE / VISIT
+                    </span>
+                    <h3 className="text-lg font-extrabold text-purple-950 mt-1.5">
+                      นัดหมายเข้ามาดูรถคันนี้
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      จองคิวดูรถล่วงหน้าที่ {DEALER_INFO.shopName} (
+                      {DEALER_INFO.openHours})
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      ชื่อผู้ติดต่อ *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="เช่น คุณสมชาย"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      เบอร์โทรศัพท์ *
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      placeholder="เช่น 08x-xxx-xxxx"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        วันที่ต้องการเข้ามาดูรถ *
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={visitDate}
+                        onChange={(e) => setVisitDate(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        ช่วงเวลา
+                      </label>
+                      <select
+                        value={visitSlot}
+                        onChange={(e) => setVisitSlot(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                      >
+                        {VISIT_TIME_SLOTS.map((slot) => (
+                          <option key={slot} value={slot}>
+                            {slot}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      เลือกเซลส์ที่ต้องการนัดหมาย
+                    </label>
+                    <select
+                      value={salesPerson}
+                      onChange={(e) => setSalesPerson(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                    >
+                      <option value="แบงค์ (082-853-3440)">
+                        แบงค์ - 082-853-3440
+                      </option>
+                      <option value="กอล์ฟ (094-226-4455)">
+                        กอล์ฟ - 094-226-4455
+                      </option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      หมายเหตุ / คำขอเพิ่มเติม
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="เช่น อยากปรึกษาไฟแนนซ์ / เทิร์นรถคันเก่า"
+                      value={bookingNote}
+                      onChange={(e) => setBookingNote(e.target.value)}
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 px-4 rounded-xl bg-amber-300 hover:bg-amber-400 text-purple-950 border border-amber-400 text-sm font-extrabold transition cursor-pointer"
+                  >
+                    ยืนยันนัดหมายเข้ามาดูรถ
+                  </button>
+
+                  {bookingSubmittedText && (
+                    <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 space-y-2.5">
+                      <p className="text-xs font-extrabold text-emerald-900">
+                        บันทึกข้อมูลนัดหมายเรียบร้อยแล้ว! สามารถก๊อปข้อความหรือทัก LINE ส่งยืนยันได้ทันที
+                      </p>
+                      <pre className="text-[11px] text-slate-800 bg-white p-2.5 rounded-lg border border-emerald-200 whitespace-pre-wrap font-sans">
+                        {bookingSubmittedText}
+                      </pre>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={handleCopyBookingText}
+                          className="flex-1 py-2 px-3 rounded-lg bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer"
+                        >
+                          {copiedBooking
+                            ? 'ก๊อปใบจองนัดหมายแล้ว!'
+                            : 'ก๊อปข้อความนัดหมาย'}
+                        </button>
+                        <a
+                          href={DEALER_INFO.lineUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                        >
+                          ทัก LINE ร้าน
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </form>
+
+                <div className="bg-white rounded-2xl border border-purple-200 p-4 shadow-xs space-y-2 text-xs text-slate-700">
+                  <p className="font-extrabold text-purple-950">
+                    สถานที่นัดหมายดูรถ
+                  </p>
+                  <p className="leading-relaxed">{DEALER_INFO.location}</p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <a
+                      href={DEALER_INFO.mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold"
+                    >
+                      เปิดแผนที่นำทาง
+                    </a>
+                    <a
+                      href={DEALER_INFO.phones[0].href}
+                      className="px-3 py-1.5 rounded-lg bg-amber-200 hover:bg-amber-300 text-purple-950 font-extrabold"
+                    >
+                      โทร {DEALER_INFO.phones[0].display} (
+                      {DEALER_INFO.phones[0].name})
+                    </a>
+                    <a
+                      href={DEALER_INFO.phones[1].href}
+                      className="px-3 py-1.5 rounded-lg bg-amber-200 hover:bg-amber-300 text-purple-950 font-extrabold"
+                    >
+                      โทร {DEALER_INFO.phones[1].display} (
+                      {DEALER_INFO.phones[1].name})
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPasscodeModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setShowPasscodeModal(false)}
+        >
+          <form
+            onSubmit={handleUnlockSubmit}
+            className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-extrabold text-slate-950">
+              ปลดล็อกโหมดจัดการสต๊อก
+            </h3>
+            <p className="text-xs text-slate-600">
+              กรอกรหัสผ่านสำหรับจัดการรายการรถของ {DEALER_INFO.shopName}
+            </p>
+            <input
+              type="password"
+              autoFocus
+              placeholder="กรอกรหัสผ่าน"
+              value={passcodeInput}
+              onChange={(e) => setPasscodeInput(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+            />
+            {passcodeError && (
+              <p className="text-xs text-rose-600 font-semibold">
+                {passcodeError}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPasscodeModal(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-sm font-bold cursor-pointer"
+              >
+                ยืนยัน
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
   );
 }
