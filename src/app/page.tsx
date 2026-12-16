@@ -960,23 +960,20 @@ export default function CarStockPage() {
     const { error } = await supabase
       .from('cars')
       .update({
-        car_code: updatedCar.car_code || null,
-        body_type: updatedCar.body_type,
-        brand: updatedCar.brand,
-        model: updatedCar.model,
-        year: updatedCar.year,
-        color: updatedCar.color,
-        mileage: updatedCar.mileage,
-        price: updatedCar.price,
-        monthly_installment: updatedCar.monthly_installment,
-        transmission: updatedCar.transmission,
-        fuel: updatedCar.fuel,
-        plate: updatedCar.plate,
-        status: updatedCar.status,
-        note: updatedCar.note,
-        image_url: updatedCar.image_url,
-        images: updatedCar.images,
-      })
+      brand: updatedCar.brand,
+      model: updatedCar.model,
+      year: Number(updatedCar.year) || 2023,
+      color: updatedCar.color,
+      mileage: Number(updatedCar.mileage) || 0,
+      price: Number(updatedCar.price) || 0,
+      monthly_installment: updatedCar.monthly_installment ?? null,
+      transmission: updatedCar.transmission,
+      fuel: updatedCar.fuel,
+      plate: updatedCar.plate,
+      status: updatedCar.status,
+      note: updatedCar.note ?? null,
+      image_url: updatedCar.image_url ?? null,
+    })
       .eq('id', editingCarId);
 
     setIsSavingDb(false);
