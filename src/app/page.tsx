@@ -567,8 +567,12 @@ export default function CarStockPage() {
       setIsSavingDb(true);
       setDbError('');
 
+            const uuidRegex =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
       const rows = parsed.map((c: Car) => ({
-        id: c.id || `car-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: c.id && uuidRegex.test(c.id) ? c.id : crypto.randomUUID(),
+
         car_code: c.car_code || null,
         body_type: c.body_type || BODY_TYPES[0],
         brand: c.brand || 'ไม่ระบุยี่ห้อ',
@@ -960,20 +964,23 @@ export default function CarStockPage() {
     const { error } = await supabase
       .from('cars')
       .update({
-      brand: updatedCar.brand,
-      model: updatedCar.model,
-      year: Number(updatedCar.year) || 2023,
-      color: updatedCar.color,
-      mileage: Number(updatedCar.mileage) || 0,
-      price: Number(updatedCar.price) || 0,
-      monthly_installment: updatedCar.monthly_installment ?? null,
-      transmission: updatedCar.transmission,
-      fuel: updatedCar.fuel,
-      plate: updatedCar.plate,
-      status: updatedCar.status,
-      note: updatedCar.note ?? null,
-      image_url: updatedCar.image_url ?? null,
-    })
+        car_code: updatedCar.car_code || null,
+        body_type: updatedCar.body_type,
+        brand: updatedCar.brand,
+        model: updatedCar.model,
+        year: updatedCar.year,
+        color: updatedCar.color,
+        mileage: updatedCar.mileage,
+        price: updatedCar.price,
+        monthly_installment: updatedCar.monthly_installment,
+        transmission: updatedCar.transmission,
+        fuel: updatedCar.fuel,
+        plate: updatedCar.plate,
+        status: updatedCar.status,
+        note: updatedCar.note,
+        image_url: updatedCar.image_url,
+        images: updatedCar.images,
+      })
       .eq('id', editingCarId);
 
     setIsSavingDb(false);
@@ -1060,7 +1067,7 @@ export default function CarStockPage() {
       `MT-${String(cars.length + 1).padStart(3, '0')}`;
 
     const newCar: Car = {
-      id: `car-${Date.now()}`,
+            id: crypto.randomUUID(),
       car_code: autoCode,
       body_type: bodyTypeInput,
       brand: brandInput.trim(),
