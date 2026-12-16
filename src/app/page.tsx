@@ -806,7 +806,6 @@ export default function CarStockPage() {
       window.prompt('คัดลอกข้อความทักแชตด้านล่าง:', text);
     }
   }
-
   function handleConfirmBooking(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedCar) return;
@@ -821,7 +820,12 @@ export default function CarStockPage() {
       bookingNote,
     });
     setBookingSubmittedText(summaryText);
+
+    const encodedText = encodeURIComponent(summaryText);
+    const lineOaMessageUrl = `https://line.me{encodedText}`;
+    window.open(lineOaMessageUrl, '_blank', 'noopener,noreferrer');
   }
+
 
   async function handleCopyBookingText() {
     if (!bookingSubmittedText) return;
