@@ -822,7 +822,9 @@ export default function CarStockPage() {
     setBookingSubmittedText(summaryText);
 
     const encodedText = encodeURIComponent(summaryText);
-    const lineOaMessageUrl = `https://line.me{encodedText}`;
+        const lineOaMessageUrl =
+      'https://line.me' + '%40vti8706t/?' + encodedText;
+
     window.open(lineOaMessageUrl, '_blank', 'noopener,noreferrer');
   }
 
