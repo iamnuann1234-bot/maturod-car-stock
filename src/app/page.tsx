@@ -225,6 +225,26 @@ function getCarImages(car: Car): string[] {
 
   return list;
 }
+async function uploadCompressedImageToStorage(
+  file: File,
+  folder = 'cars'
+): Promise<string> {
+  if (!supabase) throw new Error('ยังไม่ได้เชื่อมต่อ Supabase');
+  const dataUrl = await compressImageFile(file, 1200, 0.8);
+  const res = await fetch(dataUrl);
+  const blob = await res.blob();
+  const fileName = `${folder}/${Date.now()}-${crypto.randomUUID()}.jpg`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('car-images')
+    .upload(fileName, blob, { contentType: 'image/jpeg', upsert: false });
+
+  if (uploadError) throw new Error(`อัปโหลดรูปไม่สำเร็จ: ${uploadError.message}`);
+
+  const { data } = supabase.storage.from('car-images').getPublicUrl(fileName);
+  return data.publicUrl;
+}
+
 
 function compressImageFile(
   file: File,
@@ -855,19 +875,22 @@ export default function CarStockPage() {
     setLoading(true);
     onErrorMsg('');
 
-    try {
-      const compressedList: string[] = [];
+      try {
+      const uploadedUrls: string[] = [];
       for (const file of imageFiles) {
-        const compressed = await compressImageFile(file, 1000, 0.72);
-        compressedList.push(compressed);
+        const publicUrl = await uploadCompressedImageToStorage(file, 'cars');
+        uploadedUrls.push(publicUrl);
       }
-      onSuccess(compressedList);
-    } catch {
-      onErrorMsg('ไม่สามารถประมวลผลไฟล์รูปภาพบางไฟล์ได้');
+      onSuccess(uploadedUrls);
+    } catch (err) {
+      onErrorMsg(
+        err instanceof Error ? err.message : 'อัปโหลดรูปภาพขึ้น Storage ไม่สำเร็จ'
+      );
     } finally {
       setLoading(false);
     }
   }
+
 
   function handleImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || []);
@@ -1040,8 +1063,9 @@ export default function CarStockPage() {
   ) {
     const file = e.target.files?.[0];
     if (!file || !file.type.startsWith('image/')) return;
-    const compressed = await compressImageFile(file, 900, 0.78);
-    const nextPromo = { ...promo, imageUrl: compressed };
+        const publicUrl = await uploadCompressedImageToStorage(file, 'promo');
+    const nextPromo = { ...promo, imageUrl: publicUrl };
+
     setPromo(nextPromo);
     setPromoImgBroken(false);
 
