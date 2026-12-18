@@ -449,25 +449,25 @@ export default function CarStockPage() {
   );
 
   const [modalDownPayment, setModalDownPayment] = useState<string>('0');
-  const [modalMonths, setModalMonths] = useState<number>(72);
-  const [modalInterest, setModalInterest] = useState<string>('2');
+  const [modalMonths, setModalMonths] = useState<number>(0);
+  const [modalInterest, setModalInterest] = useState<string>('0');
 
-  const [calcPrice, setCalcPrice] = useState<string>('450000');
+  const [calcPrice, setCalcPrice] = useState<string>('0');
   const [calcDown, setCalcDown] = useState<string>('0');
-  const [calcMonths, setCalcMonths] = useState<number>(72);
-  const [calcInterest, setCalcInterest] = useState<string>('2');
+  const [calcMonths, setCalcMonths] = useState<number>(0);
+  const [calcInterest, setCalcInterest] = useState<string>('');
 
   const [carCodeInput, setCarCodeInput] = useState('');
   const [bodyTypeInput, setBodyTypeInput] = useState(BODY_TYPES[0]);
   const [brandInput, setBrandInput] = useState('');
   const [modelInput, setModelInput] = useState('');
-  const [yearInput, setYearInput] = useState('2023');
+  const [yearInput, setYearInput] = useState('');
   const [colorInput, setColorInput] = useState('');
   const [mileageInput, setMileageInput] = useState('');
   const [priceInput, setPriceInput] = useState('');
   const [installmentInput, setInstallmentInput] = useState('');
   const [transmissionInput, setTransmissionInput] = useState('เกียร์ออโต้');
-  const [fuelInput, setFuelInput] = useState('เบนซิน');
+  const [fuelInput, setFuelInput] = useState('');
   const [plateInput, setPlateInput] = useState('');
   const [statusInput, setStatusInput] = useState<CarStatus>('available');
     const [noteInput, setNoteInput] = useState('');
@@ -633,8 +633,8 @@ export default function CarStockPage() {
     setSelectedCar(car);
     setModalImageIndex(startIndex);
     setModalDownPayment('0');
-    setModalMonths(72);
-    setModalInterest('2');
+    setModalMonths(0);
+    setModalInterest('0');
     setVisitDate(getDefaultVisitDate());
     setVisitSlot(VISIT_TIME_SLOTS[0]);
     setBookingSubmittedText(null);
