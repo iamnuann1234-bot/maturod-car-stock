@@ -470,7 +470,8 @@ export default function CarStockPage() {
   const [fuelInput, setFuelInput] = useState('เบนซิน');
   const [plateInput, setPlateInput] = useState('');
   const [statusInput, setStatusInput] = useState<CarStatus>('available');
-  const [noteInput, setNoteInput] = useState(CAR_DETAILS_TEMPLATE);
+    const [noteInput, setNoteInput] = useState('');
+
   const [imageListInput, setImageListInput] = useState<string[]>([]);
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState('');
@@ -1158,7 +1159,7 @@ export default function CarStockPage() {
     setPriceInput('');
     setInstallmentInput('');
     setPlateInput('');
-    setNoteInput(CAR_DETAILS_TEMPLATE);
+    setNoteInput('');
     setImageListInput([]);
     setImageError('');
     setStatusInput('available');
@@ -1868,7 +1869,8 @@ export default function CarStockPage() {
                   </div>
                   <textarea
                     rows={10}
-                    placeholder={CAR_DETAILS_TEMPLATE}
+                    placeholder="พิมพ์รายละเอียดรถยนต์เพิ่มเติม..."
+
                     value={noteInput}
                     onChange={(e) => setNoteInput(e.target.value)}
                     className="w-full px-4 py-3 rounded-2xl border border-slate-300 text-sm leading-relaxed whitespace-pre-wrap resize-y min-h-[210px]"
