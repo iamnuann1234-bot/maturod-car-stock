@@ -912,6 +912,29 @@ export default function CarStockPage() {
   function handleRemoveImageAt(index: number) {
     setImageListInput((prev) => prev.filter((_, idx) => idx !== index));
   }
+  function moveItemInArray<T>(list: T[], fromIndex: number, toIndex: number): T[] {
+    if (toIndex < 0 || toIndex >= list.length) return list;
+    const copy = [...list];
+    const [moved] = copy.splice(fromIndex, 1);
+    copy.splice(toIndex, 0, moved);
+    return copy;
+  }
+
+  function handleMoveImage(index: number, delta: number) {
+    setImageListInput((prev) => moveItemInArray(prev, index, index + delta));
+  }
+
+  function handleSetMainImage(index: number) {
+    setImageListInput((prev) => moveItemInArray(prev, index, 0));
+  }
+
+  function handleMoveEditImage(index: number, delta: number) {
+    setEditImages((prev) => moveItemInArray(prev, index, index + delta));
+  }
+
+  function handleSetMainEditImage(index: number) {
+    setEditImages((prev) => moveItemInArray(prev, index, 0));
+  }
 
   function handleClearSelectedImages() {
     setImageListInput([]);
@@ -1826,16 +1849,25 @@ export default function CarStockPage() {
 
                   {imageListInput.length > 0 && (
                     <div className="flex flex-wrap gap-2 pt-1">
-                      {imageListInput.map((src, idx) => (
+                                          {imageListInput.map((src, idx) => (
                         <div
                           key={`${idx}-${src.slice(0, 24)}`}
-                          className="relative w-16 h-16 rounded-xl overflow-hidden border border-purple-200 bg-slate-100"
+                          className={`relative w-24 h-24 rounded-xl overflow-hidden border-2 bg-slate-100 ${
+                            idx === 0
+                              ? 'border-amber-400 ring-2 ring-amber-200'
+                              : 'border-purple-200'
+                          }`}
                         >
                           <img
                             src={src}
                             alt={`ตัวอย่างรูปรถ ${idx + 1}`}
                             className="w-full h-full object-cover"
                           />
+                          {idx === 0 && (
+                            <span className="absolute top-0.5 left-0.5 px-1.5 py-0.5 rounded bg-amber-400 text-purple-950 text-[10px] font-extrabold shadow-xs">
+                              รูปปก
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleRemoveImageAt(idx)}
@@ -1844,8 +1876,44 @@ export default function CarStockPage() {
                           >
                             ×
                           </button>
+
+                          <div className="absolute bottom-0 inset-x-0 bg-black/70 flex items-center justify-between px-1 py-0.5">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => handleMoveImage(idx, -1)}
+                              title="เลื่อนไปทางซ้าย"
+                              className="text-white hover:text-amber-300 disabled:opacity-30 text-xs font-extrabold px-1 cursor-pointer"
+                            >
+                              ←
+                            </button>
+                            {idx !== 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => handleSetMainImage(idx)}
+                                title="ตั้งเป็นรูปปก (รูปแรก)"
+                                className="text-[10px] text-amber-300 hover:underline font-bold cursor-pointer"
+                              >
+                                ปก
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-amber-300 font-bold">
+                                #1
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              disabled={idx === imageListInput.length - 1}
+                              onClick={() => handleMoveImage(idx, 1)}
+                              title="เลื่อนไปทางขวา"
+                              className="text-white hover:text-amber-300 disabled:opacity-30 text-xs font-extrabold px-1 cursor-pointer"
+                            >
+                              →
+                            </button>
+                          </div>
                         </div>
                       ))}
+
                     </div>
                   )}
 
@@ -2833,16 +2901,25 @@ export default function CarStockPage() {
 
                 {editImages.length > 0 && (
                   <div className="flex flex-wrap gap-2 pt-1 max-h-48 overflow-y-auto">
-                    {editImages.map((src, idx) => (
+                                       {editImages.map((src, idx) => (
                       <div
                         key={`${idx}-${src.slice(0, 24)}`}
-                        className="relative w-16 h-16 rounded-xl overflow-hidden border border-purple-200 bg-slate-100"
+                        className={`relative w-24 h-24 rounded-xl overflow-hidden border-2 bg-slate-100 ${
+                          idx === 0
+                            ? 'border-amber-400 ring-2 ring-amber-200'
+                            : 'border-purple-200'
+                        }`}
                       >
                         <img
                           src={src}
                           alt={`รูปรถที่ ${idx + 1}`}
                           className="w-full h-full object-cover"
                         />
+                        {idx === 0 && (
+                          <span className="absolute top-0.5 left-0.5 px-1.5 py-0.5 rounded bg-amber-400 text-purple-950 text-[10px] font-extrabold shadow-xs">
+                            รูปปก
+                          </span>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleRemoveEditImageAt(idx)}
@@ -2851,8 +2928,44 @@ export default function CarStockPage() {
                         >
                           ×
                         </button>
+
+                        <div className="absolute bottom-0 inset-x-0 bg-black/70 flex items-center justify-between px-1 py-0.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveEditImage(idx, -1)}
+                            title="เลื่อนไปทางซ้าย"
+                            className="text-white hover:text-amber-300 disabled:opacity-30 text-xs font-extrabold px-1 cursor-pointer"
+                          >
+                            ←
+                          </button>
+                          {idx !== 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => handleSetMainEditImage(idx)}
+                              title="ตั้งเป็นรูปปก (รูปแรก)"
+                              className="text-[10px] text-amber-300 hover:underline font-bold cursor-pointer"
+                            >
+                              ปก
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-amber-300 font-bold">
+                              #1
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            disabled={idx === editImages.length - 1}
+                            onClick={() => handleMoveEditImage(idx, 1)}
+                            title="เลื่อนไปทางขวา"
+                            className="text-white hover:text-amber-300 disabled:opacity-30 text-xs font-extrabold px-1 cursor-pointer"
+                          >
+                            →
+                          </button>
+                        </div>
                       </div>
                     ))}
+
                   </div>
                 )}
 
