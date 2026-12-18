@@ -912,6 +912,9 @@ export default function CarStockPage() {
   function handleRemoveImageAt(index: number) {
     setImageListInput((prev) => prev.filter((_, idx) => idx !== index));
   }
+    const [draggedImageIdx, setDraggedImageIdx] = useState<number | null>(null);
+  const [draggedEditImageIdx, setDraggedEditImageIdx] = useState<number | null>(null);
+
   function moveItemInArray<T>(list: T[], fromIndex: number, toIndex: number): T[] {
     if (toIndex < 0 || toIndex >= list.length) return list;
     const copy = [...list];
@@ -1849,11 +1852,29 @@ export default function CarStockPage() {
 
                   {imageListInput.length > 0 && (
                     <div className="flex flex-wrap gap-2 pt-1">
-                                          {imageListInput.map((src, idx) => (
+                                                               {imageListInput.map((src, idx) => (
                         <div
                           key={`${idx}-${src.slice(0, 24)}`}
-                          className={`relative w-24 h-24 rounded-xl overflow-hidden border-2 bg-slate-100 ${
-                            idx === 0
+                          draggable
+                          onDragStart={() => setDraggedImageIdx(idx)}
+                          onDragOver={(e) => e.preventDefault()}
+                          onDrop={() => {
+                            if (
+                              draggedImageIdx !== null &&
+                              draggedImageIdx !== idx
+                            ) {
+                              setImageListInput((prev) =>
+                                moveItemInArray(prev, draggedImageIdx, idx)
+                              );
+                            }
+                            setDraggedImageIdx(null);
+                          }}
+                          onDragEnd={() => setDraggedImageIdx(null)}
+                          title="คลิกลากเพื่อสลับตำแหน่งรูปภาพ"
+                          className={`relative w-24 h-24 rounded-xl overflow-hidden border-2 bg-slate-100 cursor-grab active:cursor-grabbing transition ${
+                            draggedImageIdx === idx
+                              ? 'opacity-45 scale-95 border-purple-500'
+                              : idx === 0
                               ? 'border-amber-400 ring-2 ring-amber-200'
                               : 'border-purple-200'
                           }`}
@@ -1861,7 +1882,7 @@ export default function CarStockPage() {
                           <img
                             src={src}
                             alt={`ตัวอย่างรูปรถ ${idx + 1}`}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover pointer-events-none"
                           />
                           {idx === 0 && (
                             <span className="absolute top-0.5 left-0.5 px-1.5 py-0.5 rounded bg-amber-400 text-purple-950 text-[10px] font-extrabold shadow-xs">
@@ -2901,11 +2922,29 @@ export default function CarStockPage() {
 
                 {editImages.length > 0 && (
                   <div className="flex flex-wrap gap-2 pt-1 max-h-48 overflow-y-auto">
-                                       {editImages.map((src, idx) => (
+                                                          {editImages.map((src, idx) => (
                       <div
                         key={`${idx}-${src.slice(0, 24)}`}
-                        className={`relative w-24 h-24 rounded-xl overflow-hidden border-2 bg-slate-100 ${
-                          idx === 0
+                        draggable
+                        onDragStart={() => setDraggedEditImageIdx(idx)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={() => {
+                          if (
+                            draggedEditImageIdx !== null &&
+                            draggedEditImageIdx !== idx
+                          ) {
+                            setEditImages((prev) =>
+                              moveItemInArray(prev, draggedEditImageIdx, idx)
+                            );
+                          }
+                          setDraggedEditImageIdx(null);
+                        }}
+                        onDragEnd={() => setDraggedEditImageIdx(null)}
+                        title="คลิกลากเพื่อสลับตำแหน่งรูปภาพ"
+                        className={`relative w-24 h-24 rounded-xl overflow-hidden border-2 bg-slate-100 cursor-grab active:cursor-grabbing transition ${
+                          draggedEditImageIdx === idx
+                            ? 'opacity-45 scale-95 border-purple-500'
+                            : idx === 0
                             ? 'border-amber-400 ring-2 ring-amber-200'
                             : 'border-purple-200'
                         }`}
@@ -2913,7 +2952,7 @@ export default function CarStockPage() {
                         <img
                           src={src}
                           alt={`รูปรถที่ ${idx + 1}`}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover pointer-events-none"
                         />
                         {idx === 0 && (
                           <span className="absolute top-0.5 left-0.5 px-1.5 py-0.5 rounded bg-amber-400 text-purple-950 text-[10px] font-extrabold shadow-xs">
@@ -2965,6 +3004,7 @@ export default function CarStockPage() {
                         </div>
                       </div>
                     ))}
+
 
                   </div>
                 )}
