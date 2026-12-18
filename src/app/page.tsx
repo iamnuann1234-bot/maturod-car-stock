@@ -450,12 +450,12 @@ export default function CarStockPage() {
 
   const [modalDownPayment, setModalDownPayment] = useState<string>('0');
   const [modalMonths, setModalMonths] = useState<number>(72);
-  const [modalInterest, setModalInterest] = useState<string>('3.5');
+  const [modalInterest, setModalInterest] = useState<string>('2');
 
   const [calcPrice, setCalcPrice] = useState<string>('450000');
   const [calcDown, setCalcDown] = useState<string>('0');
   const [calcMonths, setCalcMonths] = useState<number>(72);
-  const [calcInterest, setCalcInterest] = useState<string>('3.5');
+  const [calcInterest, setCalcInterest] = useState<string>('2');
 
   const [carCodeInput, setCarCodeInput] = useState('');
   const [bodyTypeInput, setBodyTypeInput] = useState(BODY_TYPES[0]);
@@ -634,7 +634,7 @@ export default function CarStockPage() {
     setModalImageIndex(startIndex);
     setModalDownPayment('0');
     setModalMonths(72);
-    setModalInterest('3.5');
+    setModalInterest('2');
     setVisitDate(getDefaultVisitDate());
     setVisitSlot(VISIT_TIME_SLOTS[0]);
     setBookingSubmittedText(null);
