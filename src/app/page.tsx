@@ -822,8 +822,8 @@ export default function CarStockPage() {
     setBookingSubmittedText(summaryText);
 
     const encodedText = encodeURIComponent(summaryText);
-        const lineOaMessageUrl =
-      'https://line.me' + '%40vti8706t/?' + encodedText;
+         const lineOaMessageUrl =
+      'https://line.me' + '/R/oaMessage/%40vti8706t/?' + encodedText;
 
     window.open(lineOaMessageUrl, '_blank', 'noopener,noreferrer');
   }
@@ -1225,7 +1225,7 @@ export default function CarStockPage() {
         </div>
       </div>
 
-      <header className="bg-gradient-to-r from-purple-950 via-purple-900 to-purple-950 text-white border-b-2 border-amber-400 shadow-md sticky top-0 z-20">
+      <header className="bg-gradient-to-r from-purple-950 via-purple-900 to-purple-950 text-white border-b-2 border-amber-400 shadow-md ">
         <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
           <div className="flex items-center gap-3.5 min-w-0">
             {!logoBroken ? (
