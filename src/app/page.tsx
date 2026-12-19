@@ -1377,7 +1377,8 @@ export default function CarStockPage() {
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-b from-purple-50 via-white to-purple-50/40 text-slate-900">
       <div className="bg-purple-950 text-purple-100 border-b border-amber-400/30">
-        <div className="max-w-6xl mx-auto px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="w-full px-4 sm:px-8 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+
           <button
             type="button"
             onClick={() => setShowPromoModal(true)}
@@ -1392,7 +1393,8 @@ export default function CarStockPage() {
       </div>
 
       <header className="bg-gradient-to-r from-purple-950 via-purple-900 to-purple-950 text-white border-b-2 border-amber-400 shadow-md ">
-        <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+        <div className="w-full px-4 sm:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+
           <div className="flex items-center gap-3.5 min-w-0">
             {!logoBroken ? (
               <img
@@ -1470,7 +1472,8 @@ export default function CarStockPage() {
         </div>
 
         <div className="bg-purple-900/90 border-t border-purple-800/80">
-          <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="w-full px-4 sm:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-purple-100 font-medium">
               <span>การันตีไม่มีชนหนัก-จมน้ำ</span>
               <span className="hidden md:inline">เลขไมล์แท้ ตรวจสอบได้</span>
