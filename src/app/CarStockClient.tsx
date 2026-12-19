@@ -7,6 +7,8 @@ type CarStatus = 'available' | 'reserved' | 'sold';
 
 interface Car {
   id: string;
+    view_count?: number | null;
+
   car_code?: string;
   body_type?: string;
   brand: string;
@@ -879,6 +881,17 @@ export default function CarStockClient() {
     setVisitSlot(VISIT_TIME_SLOTS[0]);
     setBookingSubmittedText(null);
     setCopiedBooking(false);
+        if (supabase && car.id) {
+      setCars((prev) =>
+        prev.map((item) =>
+          item.id === car.id
+            ? { ...item, view_count: (Number(item.view_count) || 0) + 1 }
+            : item
+        )
+      );
+      supabase.rpc('increment_car_view', { target_car_id: car.id }).then();
+    }
+
   }
 
   const visibleBaseCars = useMemo(() => {
@@ -1924,6 +1937,59 @@ export default function CarStockClient() {
                   }
                 </p>
               </div>
+            </div>
+            <div className="bg-slate-50 border border-purple-200 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs sm:text-sm font-extrabold text-purple-950">
+                  สถิติยอดกดดูรายละเอียดรถแต่ละคัน (รวมทั้งหมด{' '}
+                  {cars
+                    .reduce((sum, c) => sum + (Number(c.view_count) || 0), 0)
+                    .toLocaleString('th-TH')}{' '}
+                  ครั้ง)
+                </p>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  เรียงจากคันที่มีลูกค้าสนใจเปิดดูมากที่สุด
+                </span>
+              </div>
+
+              {cars.length === 0 ? (
+                <p className="text-xs text-slate-500">ยังไม่มีข้อมูลรถในสต๊อก</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+                  {[...cars]
+                    .sort(
+                      (a, b) =>
+                        (Number(b.view_count) || 0) -
+                        (Number(a.view_count) || 0)
+                    )
+                    .map((carItem, index) => {
+                      const views = Number(carItem.view_count) || 0;
+                      return (
+                        <div
+                          key={carItem.id}
+                          className="flex items-center justify-between gap-2 bg-white border border-purple-100 rounded-xl px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 truncate">
+                              <span className="text-purple-800 mr-1">
+                                #{index + 1}
+                              </span>
+                              {carItem.car_code ? `[${carItem.car_code}] ` : ''}
+                              {carItem.brand} {carItem.model} ปี {carItem.year}
+                            </p>
+                            <p className="text-[10px] text-slate-500">
+                              {STATUS_LABEL[carItem.status]?.text || 'พร้อมขาย'} •{' '}
+                              {formatPriceBaht(carItem.price)}
+                            </p>
+                          </div>
+                          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-purple-100 text-purple-950 font-extrabold text-xs">
+                            {views.toLocaleString('th-TH')} ครั้ง
+                          </span>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
