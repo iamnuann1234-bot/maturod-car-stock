@@ -34,6 +34,45 @@ interface PromoConfig {
   perks: string[];
   imageUrl: string;
 }
+type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+
+interface BookingItem {
+  id: string;
+  car_id?: string | null;
+  car_code?: string | null;
+  car_title: string;
+  car_price?: number | null;
+  customer_name: string;
+  customer_phone: string;
+  visit_date: string;
+  visit_slot: string;
+  sales_person: string;
+  booking_note?: string | null;
+  status: BookingStatus;
+  created_at: string;
+}
+
+const BOOKING_STATUS_LABEL: Record<
+  BookingStatus,
+  { text: string; badge: string }
+> = {
+  pending: {
+    text: 'รอติดต่อกลับ',
+    badge: 'bg-amber-100 text-amber-800 border-amber-300',
+  },
+  confirmed: {
+    text: 'ยืนยันนัดแล้ว',
+    badge: 'bg-blue-100 text-blue-800 border-blue-300',
+  },
+  completed: {
+    text: 'เข้ามาดูรถแล้ว',
+    badge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+  },
+  cancelled: {
+    text: 'ยกเลิกนัด',
+    badge: 'bg-rose-100 text-rose-800 border-rose-300',
+  },
+};
 
 function formatNumberTH(val: unknown): string | null {
   if (val === null || val === undefined || val === '') return null;
@@ -618,6 +657,10 @@ export default function CarStockClient() {
   const calculatorSectionRef = useRef<HTMLElement | null>(null);
   const guaranteeSectionRef = useRef<HTMLElement | null>(null);
   const locationSectionRef = useRef<HTMLElement | null>(null);
+  const [bookings, setBookings] = useState<BookingItem[]>([]);
+  const [bookingFilterStatus, setBookingFilterStatus] = useState<
+    'all' | BookingStatus
+  >('all');
 
   async function fetchAllFromSupabase() {
     if (!supabase) {
@@ -664,6 +707,15 @@ export default function CarStockClient() {
               : DEFAULT_PROMO.imageUrl,
         });
       }
+            const { data: bookingsData } = await supabase
+        .from('bookings')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (Array.isArray(bookingsData)) {
+        setBookings(bookingsData as BookingItem[]);
+      }
+
     } catch {
       setDbError('เกิดข้อผิดพลาดขณะเชื่อมต่อฐานข้อมูล Supabase');
     } finally {
@@ -1015,7 +1067,7 @@ export default function CarStockClient() {
       window.prompt('คัดลอกข้อความทักแชตด้านล่าง:', text);
     }
   }
-  function handleConfirmBooking(e: React.FormEvent) {
+    async function handleConfirmBooking(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedCar) return;
     if (!customerName.trim() || !customerPhone.trim() || !visitDate) return;
@@ -1030,12 +1082,61 @@ export default function CarStockClient() {
     });
     setBookingSubmittedText(summaryText);
 
+    if (supabase) {
+      const carTitle = `${selectedCar.brand} ${selectedCar.model} ปี ${selectedCar.year}`;
+      const { data: insertedBooking } = await supabase
+        .from('bookings')
+        .insert({
+          car_id: selectedCar.id,
+          car_code: selectedCar.car_code || null,
+          car_title: carTitle,
+          car_price: Number(selectedCar.price) || null,
+          customer_name: customerName.trim(),
+          customer_phone: customerPhone.trim(),
+          visit_date: visitDate,
+          visit_slot: visitSlot,
+          sales_person: salesPerson,
+          booking_note: bookingNote.trim() || null,
+          status: 'pending',
+        })
+        .select()
+        .single();
+
+      if (insertedBooking) {
+        setBookings((prev) => [insertedBooking as BookingItem, ...prev]);
+      }
+    }
+
     const encodedText = encodeURIComponent(summaryText);
-         const lineOaMessageUrl =
+    const lineOaMessageUrl =
       'https://line.me' + '/R/oaMessage/%40vti8706t/?' + encodedText;
 
     window.open(lineOaMessageUrl, '_blank', 'noopener,noreferrer');
   }
+
+  async function handleUpdateBookingStatus(
+    bookingId: string,
+    newStatus: BookingStatus
+  ) {
+    setBookings((prev) =>
+      prev.map((b) => (b.id === bookingId ? { ...b, status: newStatus } : b))
+    );
+    if (supabase) {
+      await supabase
+        .from('bookings')
+        .update({ status: newStatus })
+        .eq('id', bookingId);
+    }
+  }
+
+  async function handleDeleteBooking(bookingId: string) {
+    if (!window.confirm('ยืนยันลบรายการนัดหมายนี้ใช่หรือไม่?')) return;
+    setBookings((prev) => prev.filter((b) => b.id !== bookingId));
+    if (supabase) {
+      await supabase.from('bookings').delete().eq('id', bookingId);
+    }
+  }
+
 
 
   async function handleCopyBookingText() {
@@ -1749,6 +1850,227 @@ export default function CarStockClient() {
                 {dbSyncNotice}
               </div>
             )}
+          <div className="bg-white rounded-3xl border-2 border-purple-300 p-5 sm:p-6 shadow-sm space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-100 pb-3">
+              <div>
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-purple-800">
+                  ADMIN DASHBOARD • ภาพรวมและคิวนัดหมาย
+                </span>
+                <h2 className="text-lg sm:text-xl font-extrabold text-slate-950">
+                  สถิติสต๊อกรถ & รายการนัดหมายเข้ามาดูรถ ({bookings.length} รายการ)
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={fetchAllFromSupabase}
+                className="px-3.5 py-1.5 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-950 text-xs font-extrabold cursor-pointer transition"
+              >
+                รีเฟรชข้อมูลล่าสุด
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-center">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3">
+                <p className="text-[11px] font-bold text-emerald-800">
+                  รถพร้อมขาย
+                </p>
+                <p className="text-2xl font-extrabold text-emerald-950 mt-0.5">
+                  {cars.filter((c) => c.status === 'available').length}
+                </p>
+              </div>
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3">
+                <p className="text-[11px] font-bold text-amber-800">
+                  รถติดจองแล้ว
+                </p>
+                <p className="text-2xl font-extrabold text-amber-950 mt-0.5">
+                  {cars.filter((c) => c.status === 'reserved').length}
+                </p>
+              </div>
+              <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3">
+                <p className="text-[11px] font-bold text-rose-800">
+                  ขายแล้วทั้งหมด
+                </p>
+                <p className="text-2xl font-extrabold text-rose-950 mt-0.5">
+                  {cars.filter((c) => c.status === 'sold').length}
+                </p>
+              </div>
+              <div className="bg-purple-50 border border-purple-200 rounded-2xl p-3">
+                <p className="text-[11px] font-bold text-purple-800">
+                  นัดหมายรอติดต่อ
+                </p>
+                <p className="text-2xl font-extrabold text-purple-950 mt-0.5">
+                  {bookings.filter((b) => b.status === 'pending').length}
+                </p>
+              </div>
+              <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3">
+                <p className="text-[11px] font-bold text-blue-800">
+                  คิวเซลส์แบงค์
+                </p>
+                <p className="text-2xl font-extrabold text-blue-950 mt-0.5">
+                  {
+                    bookings.filter((b) => b.sales_person.includes('แบงค์'))
+                      .length
+                  }
+                </p>
+              </div>
+              <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-3">
+                <p className="text-[11px] font-bold text-indigo-800">
+                  คิวเซลส์กอล์ฟ
+                </p>
+                <p className="text-2xl font-extrabold text-indigo-950 mt-0.5">
+                  {
+                    bookings.filter((b) => b.sales_person.includes('กอล์ฟ'))
+                      .length
+                  }
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-slate-600">
+                กรองสถานะนัดหมาย:
+              </span>
+              {(
+                [
+                  { value: 'all', label: `ทั้งหมด (${bookings.length})` },
+                  {
+                    value: 'pending',
+                    label: `รอติดต่อกลับ (${bookings.filter((b) => b.status === 'pending').length})`,
+                  },
+                  {
+                    value: 'confirmed',
+                    label: `ยืนยันนัดแล้ว (${bookings.filter((b) => b.status === 'confirmed').length})`,
+                  },
+                  {
+                    value: 'completed',
+                    label: `เข้ามาดูรถแล้ว (${bookings.filter((b) => b.status === 'completed').length})`,
+                  },
+                  {
+                    value: 'cancelled',
+                    label: `ยกเลิก (${bookings.filter((b) => b.status === 'cancelled').length})`,
+                  },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.value}
+                  type="button"
+                  onClick={() => setBookingFilterStatus(tab.value)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    bookingFilterStatus === tab.value
+                      ? 'bg-purple-900 text-white border-purple-900'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-purple-50'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {bookings.filter((b) =>
+              bookingFilterStatus === 'all'
+                ? true
+                : b.status === bookingFilterStatus
+            ).length === 0 ? (
+              <div className="text-center py-8 bg-slate-50 rounded-2xl border border-slate-200 text-xs text-slate-500">
+                ยังไม่มีรายการนัดหมายในหมวดหมู่นี้
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
+                {bookings
+                  .filter((b) =>
+                    bookingFilterStatus === 'all'
+                      ? true
+                      : b.status === bookingFilterStatus
+                  )
+                  .map((item) => {
+                    const stInfo =
+                      BOOKING_STATUS_LABEL[item.status] ||
+                      BOOKING_STATUS_LABEL.pending;
+                    return (
+                      <div
+                        key={item.id}
+                        className="rounded-2xl border border-purple-200 bg-purple-50/40 p-4 space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-extrabold text-purple-900">
+                              {item.car_code ? `[${item.car_code}] ` : ''}
+                              {item.car_title}
+                            </p>
+                            {item.car_price ? (
+                              <p className="text-[11px] font-semibold text-slate-600">
+                                ราคา {formatPriceBaht(item.car_price)}
+                              </p>
+                            ) : null}
+                          </div>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${stInfo.badge}`}
+                          >
+                            {stInfo.text}
+                          </span>
+                        </div>
+
+                        <div className="bg-white rounded-xl p-3 border border-purple-100 text-xs space-y-1 text-slate-700">
+                          <p>
+                            <strong>ลูกค้า:</strong> {item.customer_name} (
+                            <a
+                              href={`tel:${item.customer_phone.replace(/[^0-9]/g, '')}`}
+                              className="text-blue-600 font-bold underline"
+                            >
+                              {item.customer_phone}
+                            </a>
+                            )
+                          </p>
+                          <p>
+                            <strong>วันเวลานัด:</strong> {item.visit_date} |{' '}
+                            {item.visit_slot}
+                          </p>
+                          <p>
+                            <strong>เซลส์ดูแล:</strong> {item.sales_person}
+                          </p>
+                          {item.booking_note && (
+                            <p className="text-slate-600">
+                              <strong>หมายเหตุ:</strong> {item.booking_note}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-0.5">
+                          <select
+                            value={item.status}
+                            onChange={(e) =>
+                              handleUpdateBookingStatus(
+                                item.id,
+                                e.target.value as BookingStatus
+                              )
+                            }
+                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                          >
+                            <option value="pending">รอติดต่อกลับ</option>
+                            <option value="confirmed">ยืนยันนัดแล้ว</option>
+                            <option value="completed">เข้ามาดูรถแล้ว</option>
+                            <option value="cancelled">ยกเลิกนัด</option>
+                          </select>
+                          <a
+                            href={`tel:${item.customer_phone.replace(/[^0-9]/g, '')}`}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                          >
+                            โทรหาลูกค้า
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBooking(item.id)}
+                            className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer"
+                          >
+                            ลบ
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
 
             {localBackupCount > 0 && cars.length === 0 && (
               <div className="bg-amber-50 border border-amber-300 text-purple-950 px-4 py-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-3">
