@@ -743,6 +743,78 @@ export default function CarStockPage() {
       setIsSavingDb(false);
     }
   }
+  const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cars.length === 0) return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const sharedCarParam = params.get('car');
+      if (!sharedCarParam) return;
+
+      const matched = cars.find(
+        (c) =>
+          (c.car_code &&
+            c.car_code.toLowerCase() === sharedCarParam.toLowerCase()) ||
+          c.id === sharedCarParam
+      );
+
+      if (matched) {
+        openCarDetail(matched, 0);
+      }
+    } catch {
+      // ignore URL errors
+    }
+  }, [cars]);
+
+  function closeCarDetail() {
+    setSelectedCar(null);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('car')) {
+        url.searchParams.delete('car');
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function getCarShareUrl(car: Car): string {
+    const key = car.car_code?.trim() || car.id;
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('car', key);
+    return url.toString();
+  }
+
+  async function handleShareCarLink(car: Car) {
+    const shareUrl = getCarShareUrl(car);
+    const shareTitle = `${car.brand} ${car.model} ปี ${car.year} - ${DEALER_INFO.shopName}`;
+    const shareText = `ดูรูปรถและรายละเอียด ${car.car_code ? `[${car.car_code}] ` : ''}${car.brand} ${car.model} ปี ${car.year} (${formatPriceBaht(car?.price)}) ได้ที่ลิงก์นี้ครับ:\n${shareUrl}`;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: shareTitle,
+          text: shareText,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // หากผู้ใช้กดยกเลิกหรือเบราว์เซอร์ไม่รองรับ ให้คัดลอกลิงก์แทน
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareText);
+      setCopiedShareId(car.id);
+      setTimeout(() => setCopiedShareId(null), 2500);
+    } catch {
+      window.prompt('คัดลอกลิงก์รถคันนี้เพื่อส่งต่อ:', shareUrl);
+    }
+  }
 
   function openCarDetail(car: Car, startIndex = 0) {
     setSelectedCar(car);
@@ -3372,7 +3444,8 @@ export default function CarStockPage() {
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
-                  onClick={() => setSelectedCar(null)}
+                  onClick={closeCarDetail}
+
                   className="px-3.5 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 text-amber-300 text-xs font-extrabold transition cursor-pointer shrink-0"
                 >
                   ← กลับหน้าสต๊อกหลัก
@@ -3403,11 +3476,22 @@ export default function CarStockPage() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setSelectedCar(null)}
+                 onClick={closeCarDetail}
+
                   className="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
                 >
                   ปิดหน้านี้
                 </button>
+                                <button
+                  type="button"
+                  onClick={() => handleShareCarLink(selectedCar)}
+                  className="px-3.5 py-2 rounded-xl bg-amber-300 hover:bg-amber-400 text-purple-950 border border-amber-400 text-xs font-extrabold transition cursor-pointer"
+                >
+                  {copiedShareId === selectedCar.id
+                    ? 'คัดลอกลิงก์รถแล้ว!'
+                    : 'แชร์ลิงก์รถคันนี้'}
+                </button>
+
               </div>
             </div>
 
