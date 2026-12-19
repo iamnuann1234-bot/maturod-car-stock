@@ -144,6 +144,9 @@ const INSTALLMENT_OPTIONS = [
 ];
 
 const TERM_MONTH_OPTIONS = [48, 60, 72, 84];
+const COUPON_REWARDS = Array.of(500, 1000, 1500, 2000, 2500, 3000);
+const COUPON_STORAGE_KEY = 'maturod_coupon_locked_3m_v1';
+const COUPON_VALID_MONTHS = 3;
 
 const VISIT_TIME_SLOTS = [
   '09:30 - 11:00 น.',
@@ -456,6 +459,118 @@ export default function CarStockPage() {
   const [calcDown, setCalcDown] = useState<string>('0');
   const [calcMonths, setCalcMonths] = useState<number>(0);
   const [calcInterest, setCalcInterest] = useState<string>('');
+  const [couponResult, setCouponResult] = useState<{
+    amount: number;
+    code: string;
+    claimedAtText: string;
+    expiresAtText: string;
+    expiresAtMs: number;
+  } | null>(null);
+  const [isSpinningCoupon, setIsSpinningCoupon] = useState(false);
+  const [spinningDisplayAmount, setSpinningDisplayAmount] = useState(1000);
+  const [copiedCoupon, setCopiedCoupon] = useState(false);
+
+  const isCouponExpired = couponResult
+    ? Date.now() > couponResult.expiresAtMs
+    : false;
+
+  useEffect(() => {
+    try {
+      const savedCoupon = window.localStorage.getItem(COUPON_STORAGE_KEY);
+      if (savedCoupon) {
+        const parsed = JSON.parse(savedCoupon);
+        if (
+          parsed &&
+          typeof parsed.amount === 'number' &&
+          parsed.code &&
+          typeof parsed.expiresAtMs === 'number'
+        ) {
+          setCouponResult(parsed);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  function handleSpinCoupon() {
+    if (isSpinningCoupon || couponResult) return;
+
+    try {
+      if (window.localStorage.getItem(COUPON_STORAGE_KEY)) return;
+    } catch {
+      // ignore
+    }
+
+    setIsSpinningCoupon(true);
+
+    let ticks = 0;
+    const interval = setInterval(() => {
+      const randomPreview =
+        COUPON_REWARDS.at(Math.floor(Math.random() * COUPON_REWARDS.length)) ??
+        500;
+      setSpinningDisplayAmount(randomPreview);
+      ticks++;
+
+      if (ticks >= 18) {
+        clearInterval(interval);
+        const finalAmount =
+          COUPON_REWARDS.at(
+            Math.floor(Math.random() * COUPON_REWARDS.length)
+          ) ?? 500;
+        const randomDigits = Math.floor(1000 + Math.random() * 9000);
+
+        const now = new Date();
+        const expireDate = new Date(now);
+        expireDate.setMonth(expireDate.getMonth() + COUPON_VALID_MONTHS);
+
+        const dateFormat: Intl.DateTimeFormatOptions = {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        };
+
+        const result = {
+          amount: finalAmount,
+          code: `MT-${finalAmount}-${randomDigits}`,
+          claimedAtText: now.toLocaleDateString('th-TH', dateFormat),
+          expiresAtText: expireDate.toLocaleDateString('th-TH', dateFormat),
+          expiresAtMs: expireDate.getTime(),
+        };
+
+        setCouponResult(result);
+        setIsSpinningCoupon(false);
+        try {
+          window.localStorage.setItem(
+            COUPON_STORAGE_KEY,
+            JSON.stringify(result)
+          );
+        } catch {
+          // ignore
+        }
+      }
+    }, 85);
+  }
+
+  async function handleCopyCoupon() {
+    if (!couponResult || isCouponExpired) return;
+    const text = `สวัสดีครับ/ค่ะ ขอใช้สิทธิ์คูปองส่วนลดออกรถ ${couponResult.amount.toLocaleString('th-TH')} บาท (รหัสคูปอง: ${couponResult.code} | ใช้ได้ถึงวันที่ ${couponResult.expiresAtText}) จากหน้าเว็บ ${DEALER_INFO.shopName} ครับ`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCoupon(true);
+      setTimeout(() => setCopiedCoupon(false), 2000);
+    } catch {
+      window.prompt('คัดลอกข้อความรับสิทธิ์ส่วนลด:', text);
+    }
+  }
+
+  function handleSendCouponToLine() {
+    if (!couponResult || isCouponExpired) return;
+    const text = `สวัสดีครับ/ค่ะ ขอใช้สิทธิ์คูปองส่วนลดออกรถ ${couponResult.amount.toLocaleString('th-TH')} บาท (รหัสคูปอง: ${couponResult.code} | ใช้ได้ถึงวันที่ ${couponResult.expiresAtText}) จากหน้าเว็บ ${DEALER_INFO.shopName}`;
+    const lineUrl =
+      'https://line.me' + '/R/oaMessage/%40vti8706t/?' + encodeURIComponent(text);
+    window.open(lineUrl, '_blank', 'noopener,noreferrer');
+  }
 
   const [carCodeInput, setCarCodeInput] = useState('');
   const [bodyTypeInput, setBodyTypeInput] = useState(BODY_TYPES[0]);
@@ -1420,6 +1535,107 @@ export default function CarStockPage() {
           </div>
         </div>
       </header>
+      <aside className="max-w-6xl w-full mx-auto px-4 pt-4 xl:p-0 xl:fixed xl:left-3 xl:top-56 xl:w-56 xl:z-30">
+        <div className="bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 text-white rounded-2xl p-4 shadow-xl border-2 border-amber-400/90 space-y-2.5">
+          <div className="text-center space-y-1">
+            <span className="inline-block text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-400 text-purple-950">
+              สุ่มได้ 1 ครั้ง • อายุ 3 เดือน
+            </span>
+            <h2 className="text-sm font-extrabold text-white leading-snug">
+              สุ่มคูปองส่วนลดออกรถ
+            </h2>
+            <p className="text-base font-extrabold text-amber-300">
+              500 - 3,000 บาท
+            </p>
+          </div>
+
+          {!couponResult ? (
+            <div className="bg-white/10 border border-amber-300/40 rounded-xl p-3 text-center space-y-2">
+              {isSpinningCoupon ? (
+                <div className="py-1 space-y-0.5">
+                  <p className="text-[11px] text-amber-200 font-bold">
+                    กำลังสุ่มรางวัล...
+                  </p>
+                  <p className="text-2xl font-extrabold text-amber-300">
+                    {spinningDisplayAmount.toLocaleString('th-TH')} บาท
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleSpinCoupon}
+                    className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-400 hover:from-amber-200 hover:to-amber-300 text-purple-950 text-xs font-extrabold shadow-sm transition cursor-pointer"
+                  >
+                    กดสุ่มรับคูปอง (1 สิทธิ์)
+                  </button>
+                  <p className="text-[10px] text-purple-200 leading-tight">
+                    *จำกัด 1 ครั้งเท่านั้น คูปองมีอายุ 3 เดือน
+                  </p>
+                </>
+              )}
+            </div>
+          ) : isCouponExpired ? (
+            <div className="bg-slate-100 text-slate-700 rounded-xl p-3 border border-rose-300 text-center space-y-1">
+              <span className="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded bg-rose-100 text-rose-700">
+                คูปองหมดอายุแล้ว
+              </span>
+              <p className="text-xs font-extrabold text-slate-800">
+                ส่วนลด {couponResult.amount.toLocaleString('th-TH')} บาท
+              </p>
+              <p className="text-[10px] font-bold text-slate-600">
+                รหัส: {couponResult.code}
+              </p>
+              <p className="text-[10px] text-rose-600 leading-tight">
+                หมดอายุ {couponResult.expiresAtText} (ไม่สามารถกดสุ่มใหม่ได้)
+              </p>
+            </div>
+          ) : (
+            <div className="bg-white text-slate-900 rounded-xl p-3 border-2 border-amber-400 text-center space-y-2">
+              <div>
+                <span className="inline-block text-[9px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700">
+                  ใช้สิทธิ์ครบ 1 ครั้งแล้ว
+                </span>
+                <p className="text-[11px] font-bold text-purple-800 mt-1">
+                  ยินดีด้วย! คุณได้รับส่วนลด
+                </p>
+                <p className="text-xl font-extrabold text-purple-950">
+                  {couponResult.amount.toLocaleString('th-TH')} บาท
+                </p>
+              </div>
+
+              <div className="bg-amber-100 border border-amber-300 px-2 py-1.5 rounded-lg">
+                <p className="text-[9px] font-bold text-purple-900">
+                  รหัสคูปองของคุณ
+                </p>
+                <p className="text-xs font-extrabold text-purple-950 tracking-wider">
+                  {couponResult.code}
+                </p>
+                <p className="text-[9px] font-bold text-rose-700 mt-0.5">
+                  ใช้ได้ถึง {couponResult.expiresAtText}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleCopyCoupon}
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-purple-900 hover:bg-purple-800 text-white text-[11px] font-bold cursor-pointer transition"
+                >
+                  {copiedCoupon ? 'คัดลอกโค้ดแล้ว!' : 'ก๊อปข้อความใช้สิทธิ์'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSendCouponToLine}
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold cursor-pointer transition"
+                >
+                  ส่งโค้ดเข้า LINE ร้าน
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
         {dbError && (
