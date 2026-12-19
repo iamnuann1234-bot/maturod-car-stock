@@ -2988,7 +2988,8 @@ export default function CarStockClient() {
                 </button>
               </div>
             )}
-
+{isAdmin && (
+    <>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-white rounded-2xl border border-purple-200/80 p-4 shadow-2xs">
                 <p className="text-xs text-slate-500 font-medium">รถทั้งหมด</p>
@@ -3121,11 +3122,13 @@ export default function CarStockClient() {
                       >
                         ลบ
                       </button>
-                    )}
-                  </div>
-                </div>
-                 </div>
-                 </div>
+                     )}
+    </div>
+  </div>
+</div>
+</div>
+    </>
+  )}
 
 {!isAdmin && (
         <section
