@@ -1,6 +1,9 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
 import CarStockClient from './CarStockClient';
+
+export const dynamic = 'force-dynamic';
 
 type PageProps = {
   searchParams: Promise<{ car?: string }>;
@@ -29,30 +32,32 @@ function extractFirstImage(row: {
 export async function generateMetadata({
   searchParams,
 }: PageProps): Promise<Metadata> {
-  const params = await searchParams;
-  const carParam = params?.car?.trim();
-
   const defaultTitle = 'มธุรส รถมือสอง (MATUROD CAR CENTER) - รถคัดเกรดพร้อมขาย';
   const defaultDesc =
     'ศูนย์รวมรถยนต์มือสองคัดเกรด การันตีไม่มีชนหนัก จมน้ำ เลขไมล์แท้ ศรีเมืองรัชดา ธนบุรี โทร 082-853-3440, 094-226-4455';
 
-  if (!carParam || !supabaseUrl || !supabaseAnonKey) {
-    return {
-      title: defaultTitle,
-      description: defaultDesc,
-      openGraph: {
+  try {
+    const params = await searchParams;
+    const carParam = params?.car?.trim();
+
+    if (!carParam || !supabaseUrl || !supabaseAnonKey) {
+      return {
         title: defaultTitle,
         description: defaultDesc,
-        images: ['/logo-maturod.png'],
-      },
-    };
-  }
+        openGraph: {
+          title: defaultTitle,
+          description: defaultDesc,
+          images: ['/logo-maturod.png'],
+        },
+      };
+    }
 
-  try {
     const supabase = createClient(supabaseUrl, supabaseAnonKey);
     const { data } = await supabase
       .from('cars')
-      .select('id, car_code, brand, model, year, price, monthly_installment, color, mileage, image_url, images')
+      .select(
+        'id, car_code, brand, model, year, price, monthly_installment, color, mileage, image_url, images'
+      )
       .or(`car_code.ilike.${carParam},id.eq.${carParam}`)
       .limit(1)
       .maybeSingle();
@@ -111,5 +116,9 @@ export async function generateMetadata({
 }
 
 export default function Page() {
-  return <CarStockClient />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-purple-50" />}>
+      <CarStockClient />
+    </Suspense>
+  );
 }
