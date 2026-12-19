@@ -3,29 +3,39 @@ import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
 import CarStockClient from './CarStockClient';
 
-
 type PageProps = {
-  searchParams: Promise<{ car?: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const SITE_URL = 'https://vercel.app';
 
 function extractFirstImage(row: {
   image_url?: string | null;
   images?: unknown;
 }): string | null {
   if (typeof row.image_url === 'string' && row.image_url.startsWith('http')) {
-    return row.image_url;
+    return row.image_url.trim();
   }
+
+  let list: unknown[] = [];
   if (Array.isArray(row.images)) {
-    const found = row.images.find(
-      (item): item is string =>
-        typeof item === 'string' && item.startsWith('http')
-    );
-    if (found) return found;
+    list = row.images;
+  } else if (typeof row.images === 'string' && row.images.trim()) {
+    try {
+      const parsed = JSON.parse(row.images);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      list = row.images.split(',').map((s) => s.trim());
+    }
   }
-  return null;
+
+  const found = list.find(
+    (item): item is string =>
+      typeof item === 'string' && item.trim().startsWith('http')
+  );
+  return found ? found.trim() : null;
 }
 
 export async function generateMetadata({
@@ -37,32 +47,45 @@ export async function generateMetadata({
 
   try {
     const params = await searchParams;
-    const carParam = params?.car?.trim();
+    const rawCar = params?.car;
+    const carParam = Array.isArray(rawCar) ? rawCar[0]?.trim() : rawCar?.trim();
 
     if (!carParam || !supabaseUrl || !supabaseAnonKey) {
       return {
+        metadataBase: new URL(SITE_URL),
         title: defaultTitle,
         description: defaultDesc,
         openGraph: {
           title: defaultTitle,
           description: defaultDesc,
-          images: ['/logo-maturod.png'],
+          images: [`${SITE_URL}/logo-maturod.png`],
         },
       };
     }
 
     const supabase = createClient(supabaseUrl, supabaseAnonKey);
-    const { data } = await supabase
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        carParam
+      );
+
+    let query = supabase
       .from('cars')
       .select(
         'id, car_code, brand, model, year, price, monthly_installment, color, mileage, image_url, images'
-      )
-      .or(`car_code.ilike.${carParam},id.eq.${carParam}`)
-      .limit(1)
-      .maybeSingle();
+      );
+
+    if (isUuid) {
+      query = query.eq('id', carParam);
+    } else {
+      query = query.ilike('car_code', carParam);
+    }
+
+    const { data } = await query.limit(1).maybeSingle();
 
     if (!data) {
       return {
+        metadataBase: new URL(SITE_URL),
         title: defaultTitle,
         description: defaultDesc,
       };
@@ -81,14 +104,18 @@ export async function generateMetadata({
 
     const title = `${codePrefix}${data.brand} ${data.model} ปี ${data.year} (${priceStr})`;
     const description = `${priceStr}${instStr} • สี${data.color || '-'} • มธุรส รถมือสอง โทร 082-853-3440, 094-226-4455`;
-    const coverImage = extractFirstImage(data) || '/logo-maturod.png';
+    const coverImage =
+      extractFirstImage(data) || `${SITE_URL}/logo-maturod.png`;
 
     return {
+      metadataBase: new URL(SITE_URL),
       title,
       description,
       openGraph: {
         title,
         description,
+        url: `${SITE_URL}/?car=${encodeURIComponent(carParam)}`,
+        siteName: 'มธุรส รถมือสอง (MATUROD CAR CENTER)',
         type: 'website',
         images: [
           {
@@ -108,6 +135,7 @@ export async function generateMetadata({
     };
   } catch {
     return {
+      metadataBase: new URL(SITE_URL),
       title: defaultTitle,
       description: defaultDesc,
     };
