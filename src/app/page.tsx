@@ -3,7 +3,6 @@ import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
 import CarStockClient from './CarStockClient';
 
-export const dynamic = 'force-dynamic';
 
 type PageProps = {
   searchParams: Promise<{ car?: string }>;
