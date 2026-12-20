@@ -28,6 +28,20 @@ const OFFICE_ACCOUNTS: Record<string, StaffAccount> = {
 
 const OFFICE_SESSION_KEY = 'maturod_office_user_v1';
 
+const FINANCE_BANKS = [
+  'TTB (ทีทีบีไดรฟ์ / ธนชาต)',
+  'กรุงศรี ออโต้ (Krungsri Auto)',
+  'เกียรตินาคินภัทร (KKP)',
+  'ไทยพาณิชย์ (SCB)',
+  'กสิกรไทย (KLeasing)',
+  'ทิสโก้ (TISCO)',
+  'กรุงไทย (Krungthai Auto)',
+  'ซีไอเอ็มบี ไทย (CIMB)',
+  'เงินติดล้อ / ศรีสวัสดิ์',
+  'ไฟแนนซ์อื่นๆ / ลิสซิ่งนอก',
+  'ซื้อเงินสด (Cash)',
+];
+
 interface CarProfitItem {
   id: string;
   car_code?: string | null;
@@ -38,6 +52,7 @@ interface CarProfitItem {
   status: 'available' | 'reserved' | 'sold';
   price?: number | null;
   cost_price?: number | null;
+  actual_sold_price?: number | null;
 }
 
 type DealStatus = 'booked' | 'submitted_finance' | 'approved' | 'delivered' | 'cancelled';
@@ -79,6 +94,29 @@ interface OfficeExpense {
   created_at: string;
 }
 
+interface OfficeDocument {
+  id: string;
+  doc_type: 'vat' | 'quotation';
+  doc_number: string;
+  doc_date: string;
+  car_code?: string | null;
+  car_title: string;
+  customer_name: string;
+  customer_tax_id?: string | null;
+  customer_address?: string | null;
+  customer_phone?: string | null;
+  finance_bank?: string | null;
+  down_payment: number;
+  installment_months: number;
+  monthly_installment: number;
+  subtotal_amount: number;
+  vat_amount: number;
+  grand_total: number;
+  created_by: string;
+  note?: string | null;
+  created_at: string;
+}
+
 const EXPENSE_CATEGORIES = [
   'ค่าเก็บงานสี / ตัวถัง',
   'ค่าซ่อมเครื่องยนต์ / ช่วงล่าง',
@@ -90,25 +128,35 @@ const EXPENSE_CATEGORIES = [
 
 function formatBaht(val: unknown): string {
   const num = Number(val);
-  return Number.isFinite(num) ? num.toLocaleString('th-TH') : '0';
+  return Number.isFinite(num)
+    ? num.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+    : '0';
 }
 
 export default function OfficeManagementPage() {
   const [currentUser, setCurrentUser] = useState<StaffAccount | null>(null);
   const [passInput, setPassInput] = useState('');
   const [loginError, setLoginError] = useState('');
-  const [activeTab, setActiveTab] = useState<'crm' | 'expenses' | 'profit'>('crm');
+  const [activeTab, setActiveTab] = useState<'profit' | 'crm' | 'expenses' | 'vat' | 'quotation'>('crm');
   const [isLoading, setIsLoading] = useState(false);
 
   const [cars, setCars] = useState<CarProfitItem[]>([]);
   const [deals, setDeals] = useState<SalesDeal[]>([]);
   const [expenses, setExpenses] = useState<OfficeExpense[]>([]);
+  const [documents, setDocuments] = useState<OfficeDocument[]>([]);
+  const [printDoc, setPrintDoc] = useState<OfficeDocument | null>(null);
+
+  const [profitCarCodeInput, setProfitCarCodeInput] = useState('');
+  const [selectedProfitCarId, setSelectedProfitCarId] = useState<string>('');
+  const [costInput, setCostInput] = useState('');
+  const [actualSoldInput, setActualSoldInput] = useState('');
+  const [profitSaveNotice, setProfitSaveNotice] = useState('');
 
   const [dealCarCode, setDealCarCode] = useState('');
   const [dealCarTitle, setDealCarTitle] = useState('');
   const [dealPrice, setDealPrice] = useState('');
   const [dealDown, setDealDown] = useState('');
-  const [dealBank, setDealBank] = useState('TTB / ธนชาต');
+  const [dealBank, setDealBank] = useState(FINANCE_BANKS[0]);
   const [dealCustomerName, setDealCustomerName] = useState('');
   const [dealCustomerPhone, setDealCustomerPhone] = useState('');
   const [dealSalesPerson, setDealSalesPerson] = useState('แบงค์');
@@ -122,8 +170,26 @@ export default function OfficeManagementPage() {
   const [expDate, setExpDate] = useState('');
   const [expFilter, setExpFilter] = useState<'all' | ExpenseApproval>('all');
 
-  const [costDrafts, setCostDrafts] = useState<Record<string, string>>({});
-  const [savedCostId, setSavedCostId] = useState<string | null>(null);
+  const [vatCarCode, setVatCarCode] = useState('');
+  const [vatCarTitle, setVatCarTitle] = useState('');
+  const [vatCustomerName, setVatCustomerName] = useState('');
+  const [vatTaxId, setVatTaxId] = useState('');
+  const [vatAddress, setVatAddress] = useState('');
+  const [vatPhone, setVatPhone] = useState('');
+  const [vatGrandTotal, setVatGrandTotal] = useState('');
+  const [vatMode, setVatMode] = useState<'included' | 'excluded'>('included');
+  const [vatNote, setVatNote] = useState('');
+
+  const [qtCarCode, setQtCarCode] = useState('');
+  const [qtCarTitle, setQtCarTitle] = useState('');
+  const [qtCustomerName, setQtCustomerName] = useState('');
+  const [qtPhone, setQtPhone] = useState('');
+  const [qtBank, setQtBank] = useState(FINANCE_BANKS[0]);
+  const [qtPrice, setQtPrice] = useState('');
+  const [qtDown, setQtDown] = useState('');
+  const [qtMonths, setQtMonths] = useState('60');
+  const [qtMonthly, setQtMonthly] = useState('');
+  const [qtNote, setQtNote] = useState('');
 
   useEffect(() => {
     setExpDate(new Date().toISOString().split('T')[0]);
@@ -147,31 +213,25 @@ export default function OfficeManagementPage() {
     if (!supabase) return;
     setIsLoading(true);
     try {
-      const [carsRes, dealsRes, expRes] = await Promise.all([
+      const [carsRes, dealsRes, expRes, docsRes] = await Promise.all([
         supabase
           .from('cars')
-          .select('id, car_code, brand, model, year, plate, status, price, cost_price')
+          .select('id, car_code, brand, model, year, plate, status, price, cost_price, actual_sold_price')
           .order('created_at', { ascending: false }),
         supabase.from('sales_deals').select('*').order('created_at', { ascending: false }),
         supabase.from('office_expenses').select('*').order('created_at', { ascending: false }),
+        supabase.from('office_documents').select('*').order('created_at', { ascending: false }),
       ]);
-      if (Array.isArray(carsRes.data)) {
-        const list = carsRes.data as CarProfitItem[];
-        setCars(list);
-        const drafts: Record<string, string> = {};
-        list.forEach((c) => {
-          drafts[c.id] = c.cost_price ? String(c.cost_price) : '0';
-        });
-        setCostDrafts(drafts);
-      }
+      if (Array.isArray(carsRes.data)) setCars(carsRes.data as CarProfitItem[]);
       if (Array.isArray(dealsRes.data)) setDeals(dealsRes.data as SalesDeal[]);
       if (Array.isArray(expRes.data)) setExpenses(expRes.data as OfficeExpense[]);
+      if (Array.isArray(docsRes.data)) setDocuments(docsRes.data as OfficeDocument[]);
     } finally {
       setIsLoading(false);
     }
   }
 
-    function handleLogin(e: React.FormEvent) {
+  function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     const account = OFFICE_ACCOUNTS[passInput.trim()];
     if (!account) {
@@ -195,7 +255,47 @@ export default function OfficeManagementPage() {
     } catch {}
   }
 
-  function handleSelectCarForDeal(code: string) {
+  function handleSelectProfitCarByCode(code: string) {
+    setProfitCarCodeInput(code);
+    const matched = cars.find(
+      (c) => c.car_code && c.car_code.toLowerCase() === code.trim().toLowerCase()
+    );
+    if (matched) {
+      setSelectedProfitCarId(matched.id);
+      setCostInput(matched.cost_price ? String(matched.cost_price) : '0');
+      setActualSoldInput(
+        matched.actual_sold_price
+          ? String(matched.actual_sold_price)
+          : matched.price
+          ? String(matched.price)
+          : '0'
+      );
+    } else {
+      setSelectedProfitCarId('');
+    }
+  }
+
+  async function handleSaveProfitCar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !selectedProfitCarId) return;
+    const costVal = Number(costInput) || 0;
+    const soldVal = Number(actualSoldInput) || 0;
+    setCars((prev) =>
+      prev.map((c) =>
+        c.id === selectedProfitCarId
+          ? { ...c, cost_price: costVal, actual_sold_price: soldVal }
+          : c
+      )
+    );
+    await supabase
+      .from('cars')
+      .update({ cost_price: costVal, actual_sold_price: soldVal })
+      .eq('id', selectedProfitCarId);
+    setProfitSaveNotice('บันทึกต้นทุนและราคาขายจริงเรียบร้อยแล้ว!');
+    setTimeout(() => setProfitSaveNotice(''), 2500);
+  }
+
+    function handleSelectCarForDeal(code: string) {
     setDealCarCode(code);
     const matched = cars.find(
       (c) => c.car_code && c.car_code.toLowerCase() === code.trim().toLowerCase()
@@ -216,7 +316,7 @@ export default function OfficeManagementPage() {
         car_title: dealCarTitle.trim(),
         selling_price: Number(dealPrice) || 0,
         down_payment: Number(dealDown) || 0,
-        finance_bank: dealBank.trim() || null,
+        finance_bank: dealBank,
         customer_name: dealCustomerName.trim(),
         customer_phone: dealCustomerPhone.trim() || '-',
         sales_person: dealSalesPerson,
@@ -287,13 +387,103 @@ export default function OfficeManagementPage() {
     if (supabase) await supabase.from('office_expenses').delete().eq('id', id);
   }
 
-  async function handleSaveCarCost(carId: string) {
-    if (!supabase) return;
-    const costNum = Number(costDrafts[carId]) || 0;
-    setCars((prev) => prev.map((c) => (c.id === carId ? { ...c, cost_price: costNum } : c)));
-    await supabase.from('cars').update({ cost_price: costNum }).eq('id', carId);
-    setSavedCostId(carId);
-    setTimeout(() => setSavedCostId(null), 2000);
+    function handleSelectCarForVat(code: string) {
+    setVatCarCode(code);
+    const matched = cars.find(
+      (c) => c.car_code && c.car_code.toLowerCase() === code.trim().toLowerCase()
+    );
+    if (matched) {
+      setVatCarTitle(`${matched.brand} ${matched.model} ปี ${matched.year} (ทะเบียน ${matched.plate})`);
+      const targetPrice = matched.actual_sold_price || matched.price;
+      if (targetPrice) setVatGrandTotal(String(targetPrice));
+    }
+  }
+
+  async function handleCreateVatDoc(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !currentUser || !vatCarTitle.trim() || !vatCustomerName.trim()) return;
+    const inputAmt = Number(vatGrandTotal) || 0;
+    const total = vatMode === 'included' ? inputAmt : Number((inputAmt * 1.07).toFixed(2));
+    const subtotal = vatMode === 'included' ? Number((total / 1.07).toFixed(2)) : inputAmt;
+    const vatAmt = Number((total - subtotal).toFixed(2));
+    const docNum = `VAT-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const { data } = await supabase
+      .from('office_documents')
+      .insert({
+        doc_type: 'vat',
+        doc_number: docNum,
+        doc_date: new Date().toISOString().split('T')[0],
+        car_code: vatCarCode.trim().toUpperCase() || null,
+        car_title: vatCarTitle.trim(),
+        customer_name: vatCustomerName.trim(),
+        customer_tax_id: vatTaxId.trim() || null,
+        customer_address: vatAddress.trim() || null,
+        customer_phone: vatPhone.trim() || null,
+        subtotal_amount: subtotal,
+        vat_amount: vatAmt,
+        grand_total: total,
+        created_by: currentUser.name,
+        note: vatNote.trim() || null,
+      })
+      .select()
+      .single();
+    if (data) {
+      const created = data as OfficeDocument;
+      setDocuments((prev) => [created, ...prev]);
+      setPrintDoc(created);
+    }
+  }
+
+  function handleSelectCarForQt(code: string) {
+    setQtCarCode(code);
+    const matched = cars.find(
+      (c) => c.car_code && c.car_code.toLowerCase() === code.trim().toLowerCase()
+    );
+    if (matched) {
+      setQtCarTitle(`${matched.brand} ${matched.model} ปี ${matched.year}`);
+      if (matched.price) setQtPrice(String(matched.price));
+    }
+  }
+
+  async function handleCreateQuotation(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !currentUser || !qtCarTitle.trim() || !qtCustomerName.trim()) return;
+    const priceNum = Number(qtPrice) || 0;
+    const downNum = Number(qtDown) || 0;
+    const docNum = `QT-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const { data } = await supabase
+      .from('office_documents')
+      .insert({
+        doc_type: 'quotation',
+        doc_number: docNum,
+        doc_date: new Date().toISOString().split('T')[0],
+        car_code: qtCarCode.trim().toUpperCase() || null,
+        car_title: qtCarTitle.trim(),
+        customer_name: qtCustomerName.trim(),
+        customer_phone: qtPhone.trim() || null,
+        finance_bank: qtBank,
+        down_payment: downNum,
+        installment_months: Number(qtMonths) || 60,
+        monthly_installment: Number(qtMonthly) || 0,
+        subtotal_amount: Math.max(0, priceNum - downNum),
+        vat_amount: 0,
+        grand_total: priceNum,
+        created_by: currentUser.name,
+        note: qtNote.trim() || null,
+      })
+      .select()
+      .single();
+    if (data) {
+      const created = data as OfficeDocument;
+      setDocuments((prev) => [created, ...prev]);
+      setPrintDoc(created);
+    }
+  }
+
+  async function handleDeleteDocument(id: string) {
+    if (!window.confirm('ยืนยันลบเอกสารนี้ใช่หรือไม่?')) return;
+    setDocuments((prev) => prev.filter((doc) => doc.id !== id));
+    if (supabase) await supabase.from('office_documents').delete().eq('id', id);
   }
 
   const approvedExpenseByCar = useMemo(() => {
@@ -307,20 +497,9 @@ export default function OfficeManagementPage() {
     return map;
   }, [expenses]);
 
-  const totalPendingExpenses = useMemo(
-    () =>
-      expenses
-        .filter((e) => e.approval_status === 'pending')
-        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
-    [expenses]
-  );
-
-  const totalApprovedExpenses = useMemo(
-    () =>
-      expenses
-        .filter((e) => e.approval_status === 'approved')
-        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
-    [expenses]
+  const selectedProfitCar = useMemo(
+    () => cars.find((c) => c.id === selectedProfitCarId) || null,
+    [cars, selectedProfitCarId]
   );
 
     if (!currentUser) {
@@ -334,17 +513,11 @@ export default function OfficeManagementPage() {
             <span className="inline-block text-[11px] font-extrabold px-3 py-0.5 rounded-full bg-purple-100 text-purple-900">
               MATUROD OFFICE SYSTEM
             </span>
-            <h1 className="text-2xl font-extrabold text-slate-950">
-              ระบบสำนักงาน มธุรส รถมือสอง
-            </h1>
-            <p className="text-xs text-slate-500">
-              กรุณากรอกรหัสผ่านประจำตัวพนักงานหรือผู้บริหารเพื่อเข้าใช้งาน
-            </p>
+            <h1 className="text-2xl font-extrabold text-slate-950">ระบบสำนักงาน มธุรส รถมือสอง</h1>
+            <p className="text-xs text-slate-500">กรุณากรอกรหัสผ่านพนักงานหรือผู้บริหาร</p>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700">
-              รหัสผ่านเข้าสำนักงาน (Passcode)
-            </label>
+            <label className="text-xs font-bold text-slate-700">รหัสผ่านเข้าสำนักงาน (Passcode)</label>
             <input
               type="password"
               value={passInput}
@@ -358,11 +531,11 @@ export default function OfficeManagementPage() {
           </div>
           <button
             type="submit"
-            className="w-full py-3 rounded-xl bg-purple-900 hover:bg-purple-800 text-white font-extrabold text-sm cursor-pointer transition"
+            className="w-full py-3 rounded-xl bg-purple-900 hover:bg-purple-800 text-white font-extrabold text-sm cursor-pointer"
           >
             เข้าสู่ระบบสำนักงาน
           </button>
-          <div className="text-center pt-1">
+          <div className="text-center">
             <Link href="/" className="text-xs font-semibold text-purple-800 hover:underline">
               ← กลับหน้าสต๊อกรถหน้าร้าน
             </Link>
@@ -372,178 +545,357 @@ export default function OfficeManagementPage() {
     );
   }
 
-  return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 pb-12">
-      <header className="bg-purple-950 text-white border-b border-purple-800 sticky top-0 z-30 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-300 text-purple-950">
-                OFFICE
+    return (
+    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col lg:flex-row">
+      {printDoc && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center p-4 py-6 overflow-y-auto print:bg-white print:p-0">
+          <div className="bg-white rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-6 print:shadow-none print:rounded-none print:max-w-full">
+            <div className="flex items-center justify-between border-b pb-4 print:hidden">
+              <span className="text-xs font-extrabold text-purple-900">
+                ตัวอย่างเอกสาร ({printDoc.doc_number})
               </span>
-              <h1 className="text-base sm:text-lg font-extrabold">
-                ระบบสำนักงาน มธุรส รถมือสอง
-              </h1>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  พิมพ์ / บันทึกเป็น PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrintDoc(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold cursor-pointer"
+                >
+                  ปิดหน้าต่าง
+                </button>
+              </div>
             </div>
-            <p className="text-xs text-purple-200 mt-0.5">
-              ผู้ใช้งาน: <strong className="text-amber-300">{currentUser.name}</strong> ({currentUser.roleLabel})
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={loadOfficeData} className="px-3 py-1.5 rounded-xl bg-purple-800 hover:bg-purple-700 text-xs font-bold cursor-pointer">
-              {isLoading ? 'กำลังโหลด...' : 'รีเฟรชข้อมูล'}
-            </button>
-            <Link href="/" className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">
-              หน้าเว็บลูกค้า
-            </Link>
-            <button type="button" onClick={handleLogout} className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold cursor-pointer">
-              ออกจากระบบ
-            </button>
+
+            <div className="space-y-4 text-xs sm:text-sm text-slate-900">
+              <div className="flex flex-wrap justify-between gap-4 border-b-2 border-purple-900 pb-4">
+                <div>
+                  <h2 className="text-lg font-extrabold text-purple-950">มธุรส รถมือสอง (MATUROD CAR CENTER)</h2>
+                  <p className="text-xs text-slate-600">ศูนย์รวมรถยนต์มือสองคัดเกรด ศรีเมืองรัชดา ธนบุรี กรุงเทพฯ</p>
+                  <p className="text-xs text-slate-600">โทร. 082-853-3440, 094-226-4455</p>
+                </div>
+                <div className="text-right">
+                  <span className="inline-block px-3 py-1 rounded-lg bg-purple-950 text-white font-extrabold text-sm">
+                    {printDoc.doc_type === 'vat' ? 'ใบกำกับภาษี / ใบเสร็จรับเงิน' : 'ใบเสนอราคา (QUOTATION)'}
+                  </span>
+                  <p className="text-xs font-bold mt-1">เลขที่: {printDoc.doc_number}</p>
+                  <p className="text-xs text-slate-600">วันที่: {printDoc.doc_date}</p>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-1 text-xs">
+                <p><strong>ชื่อลูกค้า / บริษัท:</strong> {printDoc.customer_name}</p>
+                {printDoc.customer_tax_id && <p><strong>เลขประจำตัวผู้เสียภาษี:</strong> {printDoc.customer_tax_id}</p>}
+                {printDoc.customer_address && <p><strong>ที่อยู่:</strong> {printDoc.customer_address}</p>}
+                {printDoc.customer_phone && <p><strong>เบอร์โทรศัพท์:</strong> {printDoc.customer_phone}</p>}
+              </div>
+
+              <table className="w-full border-collapse border border-slate-300 text-xs">
+                <thead>
+                  <tr className="bg-purple-950 text-white">
+                    <th className="border border-slate-300 p-2.5 text-left">รายการ</th>
+                    <th className="border border-slate-300 p-2.5 text-right w-36">จำนวนเงิน (บาท)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-300 p-3">
+                      <p className="font-bold">{printDoc.car_code ? `[${printDoc.car_code}] ` : ''}{printDoc.car_title}</p>
+                      {printDoc.doc_type === 'quotation' && (
+                        <p className="text-slate-600 mt-1">
+                          ไฟแนนซ์: {printDoc.finance_bank || '-'} | ดาวน์: {formatBaht(printDoc.down_payment)} บ. | ยอดจัด:{' '}
+                          {formatBaht(printDoc.subtotal_amount)} บ. | ผ่อน {printDoc.installment_months} งวด งวดละ ~
+                          {formatBaht(printDoc.monthly_installment)} บ./ด.
+                        </p>
+                      )}
+                      {printDoc.note && <p className="text-slate-600 mt-1">หมายเหตุ: {printDoc.note}</p>}
+                    </td>
+                    <td className="border border-slate-300 p-3 text-right font-bold">
+                      {formatBaht(printDoc.doc_type === 'vat' ? printDoc.subtotal_amount : printDoc.grand_total)}
+                    </td>
+                  </tr>
+                  {printDoc.doc_type === 'vat' && (
+                    <tr>
+                      <td className="border border-slate-300 p-2.5 text-right font-bold">ภาษีมูลค่าเพิ่ม (VAT 7%)</td>
+                      <td className="border border-slate-300 p-2.5 text-right font-bold">{formatBaht(printDoc.vat_amount)}</td>
+                    </tr>
+                  )}
+                  <tr className="bg-amber-50">
+                    <td className="border border-slate-300 p-2.5 text-right font-extrabold text-sm">ยอดเงินสุทธิทั้งสิ้น (บาท)</td>
+                    <td className="border border-slate-300 p-2.5 text-right font-extrabold text-sm text-purple-950">
+                      {formatBaht(printDoc.grand_total)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div className="grid grid-cols-2 gap-6 pt-8 text-center text-xs">
+                <div>
+                  <p className="border-b border-slate-400 w-44 mx-auto pb-6"></p>
+                  <p className="mt-1 font-bold">ผู้รับสินค้า / ลูกค้า</p>
+                </div>
+                <div>
+                  <p className="border-b border-slate-400 w-44 mx-auto pb-6"></p>
+                  <p className="mt-1 font-bold">ผู้ออกเอกสาร ({printDoc.created_by})</p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-        <div className="bg-purple-900/90 border-t border-purple-800">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap gap-2">
+      )}
+
+      <aside className="w-full lg:w-64 bg-purple-950 text-white flex flex-col justify-between shrink-0 print:hidden">
+        <div className="p-4 space-y-5">
+          <div className="border-b border-purple-800 pb-4">
+            <span className="inline-block text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-300 text-purple-950">
+              OFFICE SYSTEM
+            </span>
+            <h1 className="text-base font-extrabold mt-1">มธุรส รถมือสอง</h1>
+            <p className="text-[11px] text-purple-200 mt-0.5">
+              ผู้ใช้งาน: <strong className="text-amber-300">{currentUser.name}</strong>
+            </p>
+          </div>
+
+          <nav className="flex flex-col gap-1.5 text-xs font-extrabold">
             {currentUser.role === 'owner' && (
               <button
                 type="button"
                 onClick={() => setActiveTab('profit')}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-                  activeTab === 'profit' ? 'bg-amber-300 text-purple-950' : 'bg-purple-950/60 text-purple-100 hover:bg-purple-800'
+                className={`w-full text-left px-3.5 py-3 rounded-xl transition cursor-pointer ${
+                  activeTab === 'profit' ? 'bg-amber-300 text-purple-950' : 'text-purple-100 hover:bg-purple-900'
                 }`}
               >
-                1. สต๊อกรถ & ต้นทุน-กำไร (ผู้บริหาร)
+                1. สต๊อกรถ & ต้นทุน-กำไร
               </button>
             )}
             <button
               type="button"
               onClick={() => setActiveTab('crm')}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-                activeTab === 'crm' ? 'bg-amber-300 text-purple-950' : 'bg-purple-950/60 text-purple-100 hover:bg-purple-800'
+              className={`w-full text-left px-3.5 py-3 rounded-xl transition cursor-pointer ${
+                activeTab === 'crm' ? 'bg-amber-300 text-purple-950' : 'text-purple-100 hover:bg-purple-900'
               }`}
             >
-              {currentUser.role === 'owner' ? '2.' : '1.'} งานขาย & จัดไฟแนนซ์ ({deals.length})
+              2. งานขาย & จัดไฟแนนซ์ ({deals.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('expenses')}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-                activeTab === 'expenses' ? 'bg-amber-300 text-purple-950' : 'bg-purple-950/60 text-purple-100 hover:bg-purple-800'
+              className={`w-full text-left px-3.5 py-3 rounded-xl transition cursor-pointer ${
+                activeTab === 'expenses' ? 'bg-amber-300 text-purple-950' : 'text-purple-100 hover:bg-purple-900'
               }`}
             >
-              {currentUser.role === 'owner' ? '3.' : '2.'} เบิกเงินสดย่อย & ค่าเก็บงาน ({expenses.length})
+              3. เบิกเงินสดย่อย & เก็บงาน ({expenses.length})
             </button>
-          </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('vat')}
+              className={`w-full text-left px-3.5 py-3 rounded-xl transition cursor-pointer ${
+                activeTab === 'vat' ? 'bg-amber-300 text-purple-950' : 'text-purple-100 hover:bg-purple-900'
+              }`}
+            >
+              4. ออกใบกำกับภาษี (VAT 7%)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('quotation')}
+              className={`w-full text-left px-3.5 py-3 rounded-xl transition cursor-pointer ${
+                activeTab === 'quotation' ? 'bg-amber-300 text-purple-950' : 'text-purple-100 hover:bg-purple-900'
+              }`}
+            >
+              5. ทำใบเสนอราคา (Quotation)
+            </button>
+          </nav>
         </div>
-      </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <div className="p-4 border-t border-purple-800 space-y-2 text-xs font-bold">
+          <button
+            type="button"
+            onClick={loadOfficeData}
+            className="w-full py-2 rounded-xl bg-purple-800 hover:bg-purple-700 cursor-pointer"
+          >
+            {isLoading ? 'กำลังโหลด...' : 'รีเฟรชข้อมูลล่าสุด'}
+          </button>
+          <Link href="/" className="block text-center py-2 rounded-xl bg-white/10 hover:bg-white/20">
+            กลับหน้าเว็บลูกค้า
+          </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full py-2 rounded-xl bg-rose-600 hover:bg-rose-700 cursor-pointer"
+          >
+            ออกจากระบบ
+          </button>
+        </div>
+      </aside>
+
+      <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
+
         {activeTab === 'profit' && currentUser.role === 'owner' && (
           <section className="space-y-5">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="bg-white rounded-2xl p-4 border border-slate-200">
-                <p className="text-xs font-bold text-slate-500">รถในสต๊อกทั้งหมด</p>
-                <p className="text-2xl font-extrabold text-purple-950 mt-1">{cars.length} คัน</p>
+            <form
+              onSubmit={handleSaveProfitCar}
+              className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-950">
+                    บันทึกต้นทุนรับเข้า & ราคาขายจริงรายคัน
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    พิมพ์รหัสรถ (เช่น MT-005) หรือคลิกเลือกรถในตารางด้านล่างเพื่อแก้ไขตัวเลข
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold cursor-pointer print:hidden"
+                >
+                  พิมพ์ / บันทึกตารางเป็น PDF
+                </button>
               </div>
-              <div className="bg-white rounded-2xl p-4 border border-slate-200">
-                <p className="text-xs font-bold text-slate-500">รถพร้อมขาย</p>
-                <p className="text-2xl font-extrabold text-emerald-700 mt-1">
-                  {cars.filter((c) => c.status === 'available').length} คัน
-                </p>
-              </div>
-              <div className="bg-white rounded-2xl p-4 border border-slate-200">
-                <p className="text-xs font-bold text-slate-500">ค่าเก็บงานอนุมัติแล้วรวม</p>
-                <p className="text-2xl font-extrabold text-amber-700 mt-1">{formatBaht(totalApprovedExpenses)} บ.</p>
-              </div>
-              <div className="bg-white rounded-2xl p-4 border border-slate-200">
-                <p className="text-xs font-bold text-slate-500">ยอดเบิกรออนุมัติ</p>
-                <p className="text-2xl font-extrabold text-rose-700 mt-1">{formatBaht(totalPendingExpenses)} บ.</p>
-              </div>
-            </div>
 
-            <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-950">ตารางเช็กสต๊อก & คำนวณต้นทุน-กำไรรายคัน</h2>
-                <p className="text-xs text-slate-500">ระบบดึงค่าเก็บงาน/ค่าซ่อมที่อนุมัติแล้วตามรหัสรถมาบวกเข้ากับราคาทุนรับเข้าให้อัตโนมัติ</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">รหัสรถ (พิมพ์เพื่อดึงข้อมูล) *</label>
+                  <input
+                    type="text"
+                    value={profitCarCodeInput}
+                    onChange={(e) => handleSelectProfitCarByCode(e.target.value)}
+                    placeholder="เช่น MT-005"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">รุ่นรถที่เลือก</label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={
+                      selectedProfitCar
+                        ? `${selectedProfitCar.brand} ${selectedProfitCar.model} ปี ${selectedProfitCar.year}`
+                        : 'ไม่พบรหัสรถนี้ในสต๊อก'
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ราคาทุนรับเข้า (บาท) *</label>
+                  <input
+                    type="number"
+                    required
+                    disabled={!selectedProfitCarId}
+                    value={costInput}
+                    onChange={(e) => setCostInput(e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ราคาขายจริง (บาท) *</label>
+                  <input
+                    type="number"
+                    required
+                    disabled={!selectedProfitCarId}
+                    value={actualSoldInput}
+                    onChange={(e) => setActualSoldInput(e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-bold text-emerald-800"
+                  />
+                </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                  <thead>
-                    <tr className="bg-purple-950 text-white">
-                      <th className="p-3 rounded-tl-xl">รหัส / รถยนต์</th>
-                      <th className="p-3">สถานะ</th>
-                      <th className="p-3">ราคาขายหน้าร้าน</th>
-                      <th className="p-3">ราคาทุนรับเข้า (บาท)</th>
-                      <th className="p-3">ค่าเก็บงานรวม</th>
-                      <th className="p-3">ต้นทุนสุทธิ</th>
-                      <th className="p-3 rounded-tr-xl">กำไรคาดการณ์</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {cars.map((car) => {
-                      const codeKey = car.car_code?.trim().toUpperCase() || '';
-                      const repairCost = codeKey ? approvedExpenseByCar[codeKey] || 0 : 0;
-                      const baseCost = Number(costDrafts[car.id] ?? car.cost_price ?? 0);
-                      const totalCost = baseCost + repairCost;
-                      const sellPrice = Number(car.price) || 0;
-                      const profit = sellPrice - totalCost;
-                      return (
-                        <tr key={car.id} className="hover:bg-purple-50/40">
-                          <td className="p-3">
-                            <p className="font-extrabold text-purple-950">
-                              {car.car_code ? `[${car.car_code}] ` : ''}{car.brand} {car.model} ปี {car.year}
-                            </p>
-                            <p className="text-[11px] text-slate-500">ทะเบียน: {car.plate}</p>
-                          </td>
-                          <td className="p-3">
-                            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                              car.status === 'available' ? 'bg-emerald-100 text-emerald-800' : car.status === 'reserved' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'
-                            }`}>
-                              {car.status === 'available' ? 'พร้อมขาย' : car.status === 'reserved' ? 'ติดจอง' : 'ขายแล้ว'}
-                            </span>
-                          </td>
-                          <td className="p-3 font-bold text-slate-900">{formatBaht(sellPrice)} บ.</td>
-                          <td className="p-3">
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="number"
-                                value={costDrafts[car.id] ?? '0'}
-                                onChange={(e) => setCostDrafts((prev) => ({ ...prev, [car.id]: e.target.value }))}
-                                className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleSaveCarCost(car.id)}
-                                className="px-2.5 py-1.5 rounded-lg bg-purple-900 hover:bg-purple-800 text-white text-[11px] font-bold cursor-pointer"
-                              >
-                                {savedCostId === car.id ? 'บันทึกแล้ว' : 'บันทึก'}
-                              </button>
-                            </div>
-                          </td>
-                          <td className="p-3 font-semibold text-amber-700">+{formatBaht(repairCost)} บ.</td>
-                          <td className="p-3 font-bold text-slate-800">{formatBaht(totalCost)} บ.</td>
-                          <td className="p-3">
-                            <span className={`font-extrabold ${profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                              {profit >= 0 ? '+' : ''}{formatBaht(profit)} บ.
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-bold text-emerald-700">{profitSaveNotice}</span>
+                <button
+                  type="submit"
+                  disabled={!selectedProfitCarId}
+                  className="px-6 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 disabled:opacity-40 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  บันทึกต้นทุน & ราคาขายจริง
+                </button>
               </div>
+            </form>
+
+
+            <div className="bg-white rounded-3xl border border-slate-200 p-5 overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-purple-950 text-white">
+                    <th className="p-3 rounded-tl-xl">รหัส / รถยนต์</th>
+                    <th className="p-3">ราคาตั้งหน้าร้าน</th>
+                    <th className="p-3">ราคาขายจริง</th>
+                    <th className="p-3">ทุนรับเข้า</th>
+                    <th className="p-3">ค่าเก็บงานรวม</th>
+                    <th className="p-3">ต้นทุนสุทธิ</th>
+                    <th className="p-3 rounded-tr-xl">กำไรสุทธิจริง</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {cars.map((car) => {
+                    const codeKey = car.car_code?.trim().toUpperCase() || '';
+                    const repairCost = codeKey ? approvedExpenseByCar[codeKey] || 0 : 0;
+                    const baseCost = Number(car.cost_price) || 0;
+                    const totalCost = baseCost + repairCost;
+                    const listPrice = Number(car.price) || 0;
+                    const realSold = Number(car.actual_sold_price) || listPrice;
+                    const profit = realSold - totalCost;
+                    return (
+                      <tr
+                        key={car.id}
+                        onClick={() => car.car_code && handleSelectProfitCarByCode(car.car_code)}
+                        className="hover:bg-purple-50 cursor-pointer"
+                      >
+                        <td className="p-3">
+                          <p className="font-extrabold text-purple-950">
+                            {car.car_code ? `[${car.car_code}] ` : ''}
+                            {car.brand} {car.model} ปี {car.year}
+                          </p>
+                          <p className="text-[11px] text-slate-500">ทะเบียน: {car.plate}</p>
+                        </td>
+                        <td className="p-3 text-slate-600">{formatBaht(listPrice)} บ.</td>
+                        <td className="p-3 font-extrabold text-blue-900">{formatBaht(realSold)} บ.</td>
+                        <td className="p-3">{formatBaht(baseCost)} บ.</td>
+                        <td className="p-3 text-amber-700 font-semibold">+{formatBaht(repairCost)} บ.</td>
+                        <td className="p-3 font-bold">{formatBaht(totalCost)} บ.</td>
+                        <td className="p-3">
+                          <span className={`font-extrabold ${profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                            {profit >= 0 ? '+' : ''}
+                            {formatBaht(profit)} บ.
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </section>
         )}
-{activeTab === 'crm' && (
-          <section className="space-y-6">
+
+
+        {activeTab === 'crm' && (
+          <section className="space-y-5">
             <form
               onSubmit={handleAddDeal}
               className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4"
             >
-              <h2 className="text-lg font-extrabold text-slate-950">
-                บันทึกเคสลูกค้าจองรถ & ยื่นจัดไฟแนนซ์ใหม่
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-extrabold text-slate-950">
+                  บันทึกเคสลูกค้าจองรถ & ยื่นจัดไฟแนนซ์ใหม่
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold cursor-pointer print:hidden"
+                >
+                  พิมพ์ / บันทึกเป็น PDF
+                </button>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700">รหัสรถ (พิมพ์เพื่อดึงข้อมูล)</label>
@@ -602,13 +954,17 @@ export default function OfficeManagementPage() {
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700">ธนาคาร / ไฟแนนซ์ที่ยื่น</label>
-                  <input
-                    type="text"
+                  <select
                     value={dealBank}
                     onChange={(e) => setDealBank(e.target.value)}
-                    placeholder="เช่น TTB, กรุงศรี, ซื้อสด"
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
-                  />
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white"
+                  >
+                    {FINANCE_BANKS.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700">ราคาขาย / เงินดาวน์ (บาท)</label>
@@ -647,19 +1003,19 @@ export default function OfficeManagementPage() {
               </div>
             </form>
 
-            <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4">
+            <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-extrabold text-slate-950">
-                  ติดตามสถานะเคสลูกค้า & จัดไฟแนนซ์ ({deals.length} เคส)
-                </h2>
-                <div className="flex flex-wrap gap-1.5">
+                <h3 className="text-base font-extrabold text-slate-950">
+                  ติดตามสถานะเคสลูกค้า ({deals.length} เคส)
+                </h3>
+                <div className="flex flex-wrap gap-1.5 print:hidden">
                   {(['all', 'booked', 'submitted_finance', 'approved', 'delivered', 'cancelled'] as const).map(
                     (st) => (
                       <button
                         key={st}
                         type="button"
                         onClick={() => setDealFilter(st)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                        className={`px-3 py-1 rounded-xl text-xs font-bold border cursor-pointer ${
                           dealFilter === st
                             ? 'bg-purple-900 text-white border-purple-900'
                             : 'bg-slate-50 text-slate-700 border-slate-200'
@@ -678,17 +1034,12 @@ export default function OfficeManagementPage() {
                   .map((deal) => {
                     const st = DEAL_STATUS_MAP[deal.deal_status] || DEAL_STATUS_MAP.booked;
                     return (
-                      <div key={deal.id} className="rounded-2xl border border-purple-200 bg-purple-50/30 p-4 space-y-2.5">
+                      <div key={deal.id} className="rounded-2xl border border-purple-200 bg-purple-50/30 p-4 space-y-2">
                         <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-extrabold text-purple-950">
-                              {deal.car_code ? `[${deal.car_code}] ` : ''}
-                              {deal.car_title}
-                            </p>
-                            <p className="text-xs font-semibold text-slate-600">
-                              ราคา {formatBaht(deal.selling_price)} บ. • ดาวน์ {formatBaht(deal.down_payment)} บ.
-                            </p>
-                          </div>
+                          <p className="text-sm font-extrabold text-purple-950">
+                            {deal.car_code ? `[${deal.car_code}] ` : ''}
+                            {deal.car_title}
+                          </p>
                           <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${st.badge}`}>
                             {st.label}
                           </span>
@@ -698,12 +1049,16 @@ export default function OfficeManagementPage() {
                             <strong>ลูกค้า:</strong> {deal.customer_name} ({deal.customer_phone})
                           </p>
                           <p>
+                            <strong>ราคา:</strong> {formatBaht(deal.selling_price)} บ. •{' '}
+                            <strong>ดาวน์:</strong> {formatBaht(deal.down_payment)} บ.
+                          </p>
+                          <p>
                             <strong>ไฟแนนซ์:</strong> {deal.finance_bank || '-'} • <strong>เซลส์:</strong>{' '}
                             {deal.sales_person}
                           </p>
                           {deal.note && <p className="text-slate-600">หมายเหตุ: {deal.note}</p>}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 print:hidden">
                           <select
                             value={deal.deal_status}
                             onChange={(e) => handleUpdateDealStatus(deal.id, e.target.value as DealStatus)}
@@ -718,7 +1073,7 @@ export default function OfficeManagementPage() {
                           <button
                             type="button"
                             onClick={() => handleDeleteDeal(deal.id)}
-                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
                           >
                             ลบ
                           </button>
@@ -728,22 +1083,26 @@ export default function OfficeManagementPage() {
                   })}
               </div>
             </div>
-            </section>
+          </section>
+        )}
 
-            )}
-            {activeTab === 'expenses' && (
-          <section className="space-y-6">
+        {activeTab === 'expenses' && (
+          <section className="space-y-5">
             <form
               onSubmit={handleAddExpense}
               className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4"
             >
-              <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-extrabold text-slate-950">
                   บันทึกรายการเบิกเงินสดย่อย & ค่าเก็บงานรถ
                 </h2>
-                <p className="text-xs text-slate-500">
-                  หากระบุรหัสรถ (เช่น MT-005) ระบบจะนำยอดที่อนุมัติแล้วไปรวมเป็นต้นทุนของรถคันนั้นให้อัตโนมัติ
-                </p>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold cursor-pointer print:hidden"
+                >
+                  พิมพ์ / บันทึกเป็น PDF
+                </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
                 <div className="space-y-1">
@@ -752,7 +1111,7 @@ export default function OfficeManagementPage() {
                     type="text"
                     value={expCarCode}
                     onChange={(e) => setExpCarCode(e.target.value)}
-                    placeholder="เช่น MT-005 หรือเว้นว่าง"
+                    placeholder="เช่น MT-005"
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
                   />
                 </div>
@@ -777,7 +1136,7 @@ export default function OfficeManagementPage() {
                     required
                     value={expDesc}
                     onChange={(e) => setExpDesc(e.target.value)}
-                    placeholder="เช่น เปลี่ยนถ่ายน้ำมันเครื่อง + กรอง, เก็บสีกันชนหน้า"
+                    placeholder="เช่น เก็บสีกันชนหน้า, ถ่ายน้ำมันเครื่อง"
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
                   />
                 </div>
@@ -794,18 +1153,15 @@ export default function OfficeManagementPage() {
                   />
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs">
-                  <span className="font-bold text-slate-700">วันที่ทำรายการ:</span>
+                  <span className="font-bold text-slate-700">วันที่:</span>
                   <input
                     type="date"
                     value={expDate}
                     onChange={(e) => setExpDate(e.target.value)}
                     className="px-3 py-2 rounded-xl border border-slate-300"
                   />
-                  <span className="text-slate-500">
-                    ผู้ขอเบิก: <strong>{currentUser.name}</strong>
-                  </span>
                 </div>
                 <button
                   type="submit"
@@ -816,117 +1172,391 @@ export default function OfficeManagementPage() {
               </div>
             </form>
 
-            <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-lg font-extrabold text-slate-950">
-                    ประวัติการเบิกจ่าย & อนุมัติยอด ({expenses.length} รายการ)
-                  </h2>
-                  <p className="text-xs text-slate-600">
-                    อนุมัติแล้ว: <strong className="text-emerald-700">{formatBaht(totalApprovedExpenses)} บ.</strong> •
-                    รออนุมัติ: <strong className="text-amber-700">{formatBaht(totalPendingExpenses)} บ.</strong>
-                  </p>
-                </div>
-                <div className="flex gap-1.5">
-                  {(['all', 'pending', 'approved', 'rejected'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setExpFilter(st)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
-                        expFilter === st
-                          ? 'bg-purple-900 text-white border-purple-900'
-                          : 'bg-slate-50 text-slate-700 border-slate-200'
-                      }`}
-                    >
-                      {st === 'all'
-                        ? 'ทั้งหมด'
-                        : st === 'pending'
-                        ? 'รออนุมัติ'
-                        : st === 'approved'
-                        ? 'อนุมัติแล้ว'
-                        : 'ไม่อนุมัติ'}
-                    </button>
-                  ))}
-                </div>
+            <div className="bg-white rounded-3xl border border-slate-200 p-5 overflow-x-auto space-y-3">
+              <div className="flex gap-1.5 print:hidden">
+                {(['all', 'pending', 'approved', 'rejected'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setExpFilter(st)}
+                    className={`px-3 py-1 rounded-xl text-xs font-bold border cursor-pointer ${
+                      expFilter === st ? 'bg-purple-900 text-white' : 'bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    {st === 'all' ? 'ทั้งหมด' : st === 'pending' ? 'รออนุมัติ' : st === 'approved' ? 'อนุมัติแล้ว' : 'ไม่อนุมัติ'}
+                  </button>
+                ))}
               </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                      <th className="p-3">วันที่</th>
-                      <th className="p-3">รหัสรถ</th>
-                      <th className="p-3">หมวดหมู่ / รายละเอียด</th>
-                      <th className="p-3">ผู้เบิก</th>
-                      <th className="p-3">จำนวนเงิน</th>
-                      <th className="p-3">สถานะ</th>
-                      <th className="p-3">จัดการ</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {expenses
-                      .filter((ex) => (expFilter === 'all' ? true : ex.approval_status === expFilter))
-                      .map((ex) => (
-                        <tr key={ex.id} className="hover:bg-slate-50">
-                          <td className="p-3 whitespace-nowrap">{ex.expense_date}</td>
-                          <td className="p-3 font-extrabold text-purple-900">{ex.car_code || '-'}</td>
-                          <td className="p-3">
-                            <p className="font-bold text-slate-900">{ex.category}</p>
-                            <p className="text-slate-600">{ex.description}</p>
-                          </td>
-                          <td className="p-3 font-semibold">{ex.requested_by}</td>
-                          <td className="p-3 font-extrabold text-slate-950">{formatBaht(ex.amount)} บ.</td>
-                          <td className="p-3">
-                            <span
-                              className={`px-2.5 py-0.5 rounded-full font-bold ${
-                                ex.approval_status === 'approved'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : ex.approval_status === 'pending'
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-rose-100 text-rose-800'
-                              }`}
-                            >
-                              {ex.approval_status === 'approved'
-                                ? 'อนุมัติแล้ว'
-                                : ex.approval_status === 'pending'
-                                ? 'รออนุมัติ'
-                                : 'ไม่อนุมัติ'}
-                            </span>
-                          </td>
-                          <td className="p-3">
-                            <div className="flex items-center gap-1.5">
-                              {currentUser.role === 'owner' && ex.approval_status === 'pending' && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleApproveExpense(ex.id, 'approved')}
-                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
-                                  >
-                                    อนุมัติ
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleApproveExpense(ex.id, 'rejected')}
-                                    className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold cursor-pointer"
-                                  >
-                                    ตีกลับ
-                                  </button>
-                                </>
-                              )}
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700 border-b">
+                    <th className="p-3">วันที่</th>
+                    <th className="p-3">รหัสรถ</th>
+                    <th className="p-3">รายละเอียด</th>
+                    <th className="p-3">ผู้เบิก</th>
+                    <th className="p-3">จำนวนเงิน</th>
+                    <th className="p-3">สถานะ</th>
+                    <th className="p-3 print:hidden">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {expenses
+                    .filter((ex) => (expFilter === 'all' ? true : ex.approval_status === expFilter))
+                    .map((ex) => (
+                      <tr key={ex.id}>
+                        <td className="p-3">{ex.expense_date}</td>
+                        <td className="p-3 font-extrabold text-purple-900">{ex.car_code || '-'}</td>
+                        <td className="p-3">
+                          <strong>{ex.category}:</strong> {ex.description}
+                        </td>
+                        <td className="p-3">{ex.requested_by}</td>
+                        <td className="p-3 font-extrabold">{formatBaht(ex.amount)} บ.</td>
+                        <td className="p-3 font-bold">
+                          {ex.approval_status === 'approved' ? 'อนุมัติแล้ว' : ex.approval_status === 'pending' ? 'รออนุมัติ' : 'ไม่อนุมัติ'}
+                        </td>
+                        <td className="p-3 print:hidden">
+                          <div className="flex gap-1.5">
+                            {currentUser.role === 'owner' && ex.approval_status === 'pending' && (
                               <button
                                 type="button"
-                                onClick={() => handleDeleteExpense(ex.id)}
-                                className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold cursor-pointer"
+                                onClick={() => handleApproveExpense(ex.id, 'approved')}
+                                className="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold cursor-pointer"
                               >
-                                ลบ
+                                อนุมัติ
                               </button>
-                            </div>
-                          </td>
-                        </tr>
-                                              ))}
-                  </tbody>
-                </table>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteExpense(ex.id)}
+                              className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 font-bold cursor-pointer"
+                            >
+                              ลบ
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'vat' && (
+          <section className="space-y-5">
+            <form
+              onSubmit={handleCreateVatDoc}
+              className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4"
+            >
+              <h2 className="text-lg font-extrabold text-slate-950">
+                ออกใบกำกับภาษี / ใบเสร็จรับเงิน (VAT 7%)
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">รหัสรถ (พิมพ์เพื่อดึงราคา)</label>
+                  <input
+                    type="text"
+                    value={vatCarCode}
+                    onChange={(e) => handleSelectCarForVat(e.target.value)}
+                    placeholder="เช่น MT-005"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="font-bold text-slate-700">รายละเอียดรถยนต์ / สินค้า *</label>
+                  <input
+                    type="text"
+                    required
+                    value={vatCarTitle}
+                    onChange={(e) => setVatCarTitle(e.target.value)}
+                    placeholder="เช่น รถยนต์ Toyota Yaris ปี 2022 ทะเบียน..."
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">รูปแบบการคิด VAT</label>
+                  <select
+                    value={vatMode}
+                    onChange={(e) => setVatMode(e.target.value as 'included' | 'excluded')}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-bold"
+                  >
+                    <option value="included">ราคารวม VAT 7% แล้ว (ถอด VAT ใน)</option>
+                    <option value="excluded">ราคายังไม่รวม VAT (บวก VAT 7% เพิ่ม)</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ชื่อลูกค้า / บริษัทผู้ซื้อ *</label>
+                  <input
+                    type="text"
+                    required
+                    value={vatCustomerName}
+                    onChange={(e) => setVatCustomerName(e.target.value)}
+                    placeholder="ชื่อบุคคล หรือ ชื่อบริษัทจำกัด"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">เลขผู้เสียภาษี 13 หลัก</label>
+                  <input
+                    type="text"
+                    value={vatTaxId}
+                    onChange={(e) => setVatTaxId(e.target.value)}
+                    placeholder="01055xxxxxxxx"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">เบอร์โทรลูกค้า</label>
+                  <input
+                    type="tel"
+                    value={vatPhone}
+                    onChange={(e) => setVatPhone(e.target.value)}
+                    placeholder="08x-xxx-xxxx"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ยอดเงิน (บาท) *</label>
+                  <input
+                    type="number"
+                    required
+                    value={vatGrandTotal}
+                    onChange={(e) => setVatGrandTotal(e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-extrabold text-purple-950"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <input
+                  type="text"
+                  value={vatAddress}
+                  onChange={(e) => setVatAddress(e.target.value)}
+                  placeholder="ที่อยู่ลูกค้า / บริษัท สำหรับออกใบกำกับภาษี"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                />
+                <div className="flex gap-3">
+                  <input
+                    type="text"
+                    value={vatNote}
+                    onChange={(e) => setVatNote(e.target.value)}
+                    placeholder="หมายเหตุ (ถ้ามี)"
+                    className="flex-1 px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white font-extrabold cursor-pointer shrink-0"
+                  >
+                    ออกใบกำกับภาษี & พิมพ์ PDF
+                  </button>
+                </div>
+              </div>
+            </form>
+            <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3">
+              <h3 className="text-base font-extrabold text-slate-950">ประวัติใบกำกับภาษีที่ออกแล้ว</h3>
+              <div className="space-y-2">
+                {documents
+                  .filter((d) => d.doc_type === 'vat')
+                  .map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 text-xs"
+                    >
+                      <div>
+                        <p className="font-extrabold text-purple-950">
+                          {doc.doc_number} • {doc.customer_name}
+                        </p>
+                        <p className="text-slate-600">
+                          {doc.car_title} • ก่อน VAT {formatBaht(doc.subtotal_amount)} + VAT{' '}
+                          {formatBaht(doc.vat_amount)} = <strong>{formatBaht(doc.grand_total)} บ.</strong>
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPrintDoc(doc)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
+                        >
+                          เปิดดู / พิมพ์ PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDocument(doc.id)}
+                          className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold cursor-pointer"
+                        >
+                          ลบ
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'quotation' && (
+          <section className="space-y-5">
+            <form
+              onSubmit={handleCreateQuotation}
+              className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4"
+            >
+              <h2 className="text-lg font-extrabold text-slate-950">
+                สร้างใบเสนอราคารถยนต์ & ตารางจัดไฟแนนซ์ (Quotation)
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">รหัสรถ (พิมพ์เพื่อดึงราคา)</label>
+                  <input
+                    type="text"
+                    value={qtCarCode}
+                    onChange={(e) => handleSelectCarForQt(e.target.value)}
+                    placeholder="เช่น MT-005"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="font-bold text-slate-700">รุ่นรถยนต์ที่เสนอราคา *</label>
+                  <input
+                    type="text"
+                    required
+                    value={qtCarTitle}
+                    onChange={(e) => setQtCarTitle(e.target.value)}
+                    placeholder="เช่น Honda City 1.0 Turbo SV ปี 2021"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ธนาคาร / ไฟแนนซ์</label>
+                  <select
+                    value={qtBank}
+                    onChange={(e) => setQtBank(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white"
+                  >
+                    {FINANCE_BANKS.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ชื่อลูกค้า *</label>
+                  <input
+                    type="text"
+                    required
+                    value={qtCustomerName}
+                    onChange={(e) => setQtCustomerName(e.target.value)}
+                    placeholder="ชื่อลูกค้าผู้ขอใบเสนอราคา"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">เบอร์โทรลูกค้า</label>
+                  <input
+                    type="tel"
+                    value={qtPhone}
+                    onChange={(e) => setQtPhone(e.target.value)}
+                    placeholder="08x-xxx-xxxx"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ราคารถ / เงินดาวน์ (บาท) *</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      required
+                      value={qtPrice}
+                      onChange={(e) => setQtPrice(e.target.value)}
+                      placeholder="ราคารถ"
+                      className="w-1/2 px-3 py-2.5 rounded-xl border border-slate-300 font-bold"
+                    />
+                    <input
+                      type="number"
+                      value={qtDown}
+                      onChange={(e) => setQtDown(e.target.value)}
+                      placeholder="ดาวน์"
+                      className="w-1/2 px-3 py-2.5 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">จำนวนงวด / ค่างวดต่อเดือน</label>
+                  <div className="flex gap-2">
+                    <select
+                      value={qtMonths}
+                      onChange={(e) => setQtMonths(e.target.value)}
+                      className="w-1/2 px-2 py-2.5 rounded-xl border border-slate-300 bg-white"
+                    >
+                      <option value="48">48 งวด (4 ปี)</option>
+                      <option value="60">60 งวด (5 ปี)</option>
+                      <option value="72">72 งวด (6 ปี)</option>
+                      <option value="84">84 งวด (7 ปี)</option>
+                    </select>
+                    <input
+                      type="number"
+                      value={qtMonthly}
+                      onChange={(e) => setQtMonthly(e.target.value)}
+                      placeholder="บาท/เดือน"
+                      className="w-1/2 px-3 py-2.5 rounded-xl border border-slate-300 font-bold"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3 text-xs">
+                <input
+                  type="text"
+                  value={qtNote}
+                  onChange={(e) => setQtNote(e.target.value)}
+                  placeholder="รายการของแถมและโปรโมชันที่เสนอให้ลูกค้า (เช่น ฟรีประกันชั้น 1, ฟรีค่าโอน, ขัดเคลือบสี)"
+                  className="flex-1 px-3 py-2.5 rounded-xl border border-slate-300"
+                />
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white font-extrabold cursor-pointer shrink-0"
+                >
+                  สร้างใบเสนอราคา & พิมพ์ PDF
+                </button>
+              </div>
+            </form>
+
+            <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3">
+              <h3 className="text-base font-extrabold text-slate-950">ประวัติใบเสนอราคาที่สร้างแล้ว</h3>
+              <div className="space-y-2">
+                {documents
+                  .filter((d) => d.doc_type === 'quotation')
+                  .map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 text-xs"
+                    >
+                      <div>
+                        <p className="font-extrabold text-purple-950">
+                          {doc.doc_number} • {doc.customer_name} ({doc.car_title})
+                        </p>
+                        <p className="text-slate-600">
+                          ราคา {formatBaht(doc.grand_total)} บ. • ดาวน์ {formatBaht(doc.down_payment)} บ. •{' '}
+                          {doc.finance_bank} ({doc.installment_months} งวด x {formatBaht(doc.monthly_installment)} บ.)
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPrintDoc(doc)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
+                        >
+                          เปิดดู / พิมพ์ PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDocument(doc.id)}
+                          className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold cursor-pointer"
+                        >
+                          ลบ
+                        </button>
+                      </div>
+                    </div>
+                  ))}
               </div>
             </div>
           </section>
