@@ -800,12 +800,16 @@ export default function CarStockClient() {
   }
   const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
 
+    const handledSharedCarRef = useRef<string | null>(null);
+  const countedCarIdsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
     if (cars.length === 0) return;
     try {
       const params = new URLSearchParams(window.location.search);
       const sharedCarParam = params.get('car');
       if (!sharedCarParam) return;
+      if (handledSharedCarRef.current === sharedCarParam) return;
 
       const matched = cars.find(
         (c) =>
@@ -815,6 +819,7 @@ export default function CarStockClient() {
       );
 
       if (matched) {
+        handledSharedCarRef.current = sharedCarParam;
         openCarDetail(matched, 0);
       }
     } catch {
@@ -881,14 +886,13 @@ export default function CarStockClient() {
     setVisitSlot(VISIT_TIME_SLOTS[0]);
     setBookingSubmittedText(null);
     setCopiedBooking(false);
-        if (supabase && car.id) {
-      setCars((prev) =>
-        prev.map((item) =>
-          item.id === car.id
-            ? { ...item, view_count: (Number(item.view_count) || 0) + 1 }
-            : item
-        )
-      );
+        if (
+      supabase &&
+      car.id &&
+      !isAdmin &&
+      !countedCarIdsRef.current.has(car.id)
+    ) {
+      countedCarIdsRef.current.add(car.id);
       supabase.rpc('increment_car_view', { target_car_id: car.id }).then();
     }
 
