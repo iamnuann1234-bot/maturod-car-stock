@@ -3381,7 +3381,7 @@ export default function CarStockClient() {
       {isAdmin && editingCarId && (
         <div
                 className="fixed inset-0 z-50 bg-black/55 flex items-start justify-center p-4 py-6 overflow-y-auto"
-          onClick={() => setEditingCarId(null)}
+         
         >
           <form
             onSubmit={handleSaveEditedCar}
