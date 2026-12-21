@@ -14,6 +14,8 @@ interface Car {
   brand: string;
   model: string;
   year: number;
+    registration_year?: number | null;
+
   color: string;
   mileage?: number | null;
   price?: number | null;
@@ -619,6 +621,8 @@ export default function CarStockClient() {
   const [brandInput, setBrandInput] = useState('');
   const [modelInput, setModelInput] = useState('');
   const [yearInput, setYearInput] = useState('');
+    const [regYearInput, setRegYearInput] = useState('');
+
   const [colorInput, setColorInput] = useState('');
   const [mileageInput, setMileageInput] = useState('');
   const [priceInput, setPriceInput] = useState('');
@@ -639,6 +643,8 @@ export default function CarStockClient() {
   const [editBrand, setEditBrand] = useState('');
   const [editModel, setEditModel] = useState('');
   const [editYear, setEditYear] = useState('2023');
+    const [editRegYear, setEditRegYear] = useState('');
+
   const [editColor, setEditColor] = useState('');
   const [editMileage, setEditMileage] = useState('');
   const [editPrice, setEditPrice] = useState('');
@@ -1331,6 +1337,8 @@ export default function CarStockClient() {
         brand: updatedCar.brand,
         model: updatedCar.model,
         year: updatedCar.year,
+                registration_year: updatedCar.registration_year ?? null,
+
         color: updatedCar.color,
         mileage: updatedCar.mileage,
         price: updatedCar.price,
@@ -1436,6 +1444,8 @@ export default function CarStockClient() {
       brand: brandInput.trim(),
       model: modelInput.trim(),
       year: Number(yearInput) || 2023,
+      registration_year: regYearInput.trim() ? Number(regYearInput.trim()) : null,
+
       color: colorInput.trim() || 'ไม่ระบุสี',
       mileage: Number(mileageInput) || 0,
       price: Number(priceInput) || 0,
@@ -1457,6 +1467,8 @@ export default function CarStockClient() {
       brand: newCar.brand,
       model: newCar.model,
       year: newCar.year,
+              registration_year: newCar.registration_year ?? null,
+
       color: newCar.color,
       mileage: newCar.mileage,
       price: newCar.price,
