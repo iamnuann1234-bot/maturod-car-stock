@@ -231,7 +231,8 @@ export default function OfficeManagementPage() {
   const [qtCustomerTaxId, setQtCustomerTaxId] = useState('');
   const [qtCustomerAddress, setQtCustomerAddress] = useState('');
   const [qtBookingDeposit, setQtBookingDeposit] = useState('10000');
-  const [qtPurchaseType, setQtPurchaseType] = useState<'finance' | 'cash_vat'>('finance');
+    const [qtPurchaseType, setQtPurchaseType] = useState<'finance' | 'cash_no_vat' | 'cash_vat'>('finance');
+
 
   useEffect(() => {
     setExpDate(new Date().toISOString().split('T')[0]);
@@ -487,7 +488,7 @@ export default function OfficeManagementPage() {
     }
   }
 
-    async function handleCreateQuotation(e: React.FormEvent) {
+     async function handleCreateQuotation(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase || !currentUser || !qtCarTitle.trim()) return;
     const priceNum = Number(qtPrice) || 0;
@@ -496,10 +497,21 @@ export default function OfficeManagementPage() {
     const docNum = `QT-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const isCashVat = qtPurchaseType === 'cash_vat';
+    const isCashNoVat = qtPurchaseType === 'cash_no_vat';
+    const isFinance = qtPurchaseType === 'finance';
+
     const subtotalVal = isCashVat
       ? Number((priceNum / 1.07).toFixed(2))
-      : Math.max(0, priceNum - downNum);
+      : isFinance
+      ? Math.max(0, priceNum - downNum)
+      : priceNum;
     const vatVal = isCashVat ? Number((priceNum - subtotalVal).toFixed(2)) : 0;
+
+    const purchaseLabel = isCashVat
+      ? 'ซื้อเงินสด (มี VAT 7%)'
+      : isCashNoVat
+      ? 'ซื้อเงินสด (ไม่มี VAT)'
+      : `จัดไฟแนนซ์ (${qtBank})`;
 
     const { data } = await supabase
       .from('office_documents')
@@ -513,17 +525,15 @@ export default function OfficeManagementPage() {
         customer_tax_id: qtCustomerTaxId.trim() || null,
         customer_address: qtCustomerAddress.trim() || null,
         customer_phone: qtPhone.trim() || null,
-        finance_bank: isCashVat ? 'ซื้อเงินสด (รวม VAT 7%)' : qtBank,
+        finance_bank: purchaseLabel,
         down_payment: depositNum,
-        installment_months: isCashVat ? 0 : Number(qtMonths) || 60,
-        monthly_installment: isCashVat ? 0 : Number(qtMonthly) || 0,
+        installment_months: isFinance ? Number(qtMonths) || 60 : 0,
+        monthly_installment: isFinance ? Number(qtMonthly) || 0 : 0,
         subtotal_amount: subtotalVal,
         vat_amount: vatVal,
         grand_total: priceNum,
         created_by: currentUser.name,
-        note: isCashVat
-          ? `[ซื้อเงินสดมี VAT 7%]${qtNote.trim() ? ' ' + qtNote.trim() : ''}`
-          : `[ดาวน์ ${formatBaht(downNum)} บ.]${qtNote.trim() ? ' ' + qtNote.trim() : ''}`,
+        note: qtNote.trim() || null,
       })
       .select()
       .single();
@@ -735,10 +745,10 @@ export default function OfficeManagementPage() {
                           {printDoc.car_code ? `[รหัส ${printDoc.car_code}] ` : ''}
                           {printDoc.car_title}
                         </p>
-                        {printDoc.doc_type === 'quotation' && (
+                                               {printDoc.doc_type === 'quotation' && (
                           <div className="text-[11px] text-slate-600 space-y-0.5">
-                            <p>• ประเภทการซื้อ / ไฟแนนซ์: <strong>{printDoc.finance_bank || '-'}</strong></p>
-                            {printDoc.installment_months > 0 ? (
+                            <p>• ประเภทการซื้อ: <strong>{printDoc.finance_bank || '-'}</strong></p>
+                            {printDoc.installment_months > 0 && (
                               <p>
                                 • ยอดจัดไฟแนนซ์: <strong>{formatBaht(printDoc.subtotal_amount)} บาท</strong> | ผ่อน{' '}
                                 <strong>{printDoc.installment_months} งวด</strong> งวดละประมาณ{' '}
@@ -746,11 +756,10 @@ export default function OfficeManagementPage() {
                                   {formatBaht(printDoc.monthly_installment)} บาท/เดือน
                                 </strong>
                               </p>
-                            ) : (
-                              <p>• ชำระเงินสดเต็มจำนวน (ราคารวมภาษีมูลค่าเพิ่ม VAT 7% แล้ว)</p>
                             )}
                           </div>
                         )}
+
                       </td>
                       <td className="py-3 px-2 text-center align-top">1 คัน</td>
                       <td className="py-3 px-2 text-right align-top">
@@ -1623,7 +1632,7 @@ export default function OfficeManagementPage() {
                 <h2 className="text-lg font-extrabold text-slate-950">
                   สร้างใบเสนอราคารถยนต์ (Quotation) — บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด
                 </h2>
-                <div className="flex gap-2 text-xs">
+                               <div className="flex flex-wrap gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => setQtPurchaseType('finance')}
@@ -1637,6 +1646,17 @@ export default function OfficeManagementPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => setQtPurchaseType('cash_no_vat')}
+                    className={`px-3 py-1.5 rounded-xl font-extrabold cursor-pointer ${
+                      qtPurchaseType === 'cash_no_vat'
+                        ? 'bg-blue-700 text-white'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    ซื้อเงินสด (ไม่มี VAT)
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setQtPurchaseType('cash_vat')}
                     className={`px-3 py-1.5 rounded-xl font-extrabold cursor-pointer ${
                       qtPurchaseType === 'cash_vat'
@@ -1647,6 +1667,7 @@ export default function OfficeManagementPage() {
                     ซื้อเงินสด (มี VAT 7%)
                   </button>
                 </div>
+
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
@@ -1786,9 +1807,12 @@ export default function OfficeManagementPage() {
                     </div>
                   </>
                 ) : (
-                  <div className="sm:col-span-2 flex items-center bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2 text-emerald-900 font-bold">
-                    ✓ โหมดซื้อเงินสดมี VAT 7%: ระบบจะถอดยอดก่อน VAT และแยกภาษีมูลค่าเพิ่ม 7% ในใบเสนอราคาให้อัตโนมัติ
+                                  <div className="sm:col-span-2 flex items-center bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2 text-emerald-900 font-bold">
+                    {qtPurchaseType === 'cash_vat'
+                      ? '✓ โหมดซื้อเงินสด (มี VAT 7%): ระบบจะถอดยอดก่อน VAT และแยกภาษีมูลค่าเพิ่ม 7% ให้อัตโนมัติ'
+                      : '✓ โหมดซื้อเงินสด (ไม่มี VAT): แสดงราคาสุทธิเต็มจำนวนโดยไม่แยกภาษีมูลค่าเพิ่ม'}
                   </div>
+
                 )}
               </div>
 
