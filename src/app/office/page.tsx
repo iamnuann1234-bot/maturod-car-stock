@@ -641,13 +641,13 @@ export default function OfficeManagementPage() {
                     />
 
                                       <p className="font-extrabold text-sm text-slate-950 pt-1">
-                      บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด
+                      บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด (สำนักงานใหญ่)
                     </p>
                     <p className="text-slate-600 leading-snug">
                       ที่อยู่ : 136/294 ถนนบางขุนเทียน-ชายทะเล ซอยเทียนทะเล 20 แขวงแสมดำ เขตบางขุนเทียน กรุงเทพฯ 10150
                     </p>
                     <p className="text-slate-600">
-                      เลขประจำตัวผู้เสียภาษี : 0105559022780 (สำนักงานใหญ่)
+                      เลขประจำตัวผู้เสียภาษี : 0105559022780 
                     </p>
                     <p className="text-slate-600">เบอร์มือถือ 094-226-4455</p>
                   </div>
@@ -698,19 +698,21 @@ export default function OfficeManagementPage() {
                         <span className="col-span-2 text-slate-800">7 วัน</span>
                       </div>
                     )}
-                    <div className="grid grid-cols-3">
-                      <span className="font-bold text-purple-900">ผู้ขาย</span>
-                     <span className="col-span-2 font-semibold text-slate-800">บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด</span>
-
+                                        <div className="grid grid-cols-12 items-baseline">
+                      <span className="col-span-3 font-bold text-purple-900">ผู้ขาย</span>
+                      <span className="col-span-9 font-semibold text-slate-800 text-[11px] whitespace-nowrap">
+                        บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด
+                      </span>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 text-xs pt-0.5">
-                    <span className="font-bold text-purple-900">ชื่องาน</span>
-                    <span className="col-span-2 text-slate-800 font-medium">
+                  <div className="grid grid-cols-12 items-baseline text-xs pt-0.5">
+                    <span className="col-span-3 font-bold text-purple-900">ชื่องาน</span>
+                    <span className="col-span-9 text-slate-800 font-medium text-[11px]">
                       {printDoc.doc_type === 'quotation' ? 'เสนอราคาจำหน่ายรถยนต์มือสอง' : 'จำหน่ายรถยนต์มือสอง'}
                     </span>
                   </div>
+
                 </div>
               </div>
               <div className="pt-2">
@@ -839,31 +841,22 @@ export default function OfficeManagementPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-8 pt-6 text-center text-xs">
-                <div className="space-y-2">
-                  <p className="font-bold text-slate-800">ในนาม {printDoc.customer_name}</p>
+                            <div className="flex justify-end pt-6 text-center text-xs">
+                <div className="w-full max-w-xs space-y-2">
+                  <p className="font-bold text-slate-800">
+                    ในนาม บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด
+                  </p>
                   <div className="grid grid-cols-2 gap-4 pt-8">
                     <div>
-                      <p className="border-b border-slate-400 pb-1"></p>
-                      <p className="mt-1 text-[11px] text-slate-600">ผู้สั่งซื้อ / ลูกค้า</p>
+                      <p className="border-b border-slate-400 pb-1 font-semibold text-purple-950">
+                        {printDoc.created_by}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-600">ผู้เสนอราคา</p>
                     </div>
                     <div>
-                      <p className="border-b border-slate-400 pb-1"></p>
-                      <p className="mt-1 text-[11px] text-slate-600">วันที่</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                 <p className="font-bold text-slate-800">ในนาม บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด</p>
-
-                  <div className="grid grid-cols-2 gap-4 pt-8">
-                    <div>
-                      <p className="border-b border-slate-400 pb-1 font-semibold text-purple-950">{printDoc.created_by}</p>
-                      <p className="mt-1 text-[11px] text-slate-600">ผู้อนุมัติ</p>
-                    </div>
-                    <div>
-                      <p className="border-b border-slate-400 pb-1">{printDoc.doc_date}</p>
+                      <p className="border-b border-slate-400 pb-1 text-slate-800">
+                        {printDoc.doc_date}
+                      </p>
                       <p className="mt-1 text-[11px] text-slate-600">วันที่</p>
                     </div>
                   </div>
