@@ -492,6 +492,7 @@ export default function OfficeManagementPage() {
            const regText = matched.registration_year ? ` (จดทะเบียนปี ${matched.registration_year})` : '';
       setQtCarTitle(`${matched.brand} ${matched.model} ปี ${matched.year}${regText}`);
 
+
       if (matched.price) setQtPrice(String(matched.price));
     }
   }
