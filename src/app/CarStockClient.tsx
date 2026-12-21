@@ -2628,7 +2628,8 @@ export default function CarStockClient() {
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <p className="text-xs font-bold text-purple-800">
-                              {car.brand} - ปี {car.year}
+                              {car.brand} - ปี {car.year}{car.registration_year ? ` (จดปี ${car.registration_year})` : ''}
+
                               {car.body_type ? ` - ${car.body_type}` : ''}
                             </p>
                             <h2 className="text-lg font-extrabold text-slate-900 leading-snug">
