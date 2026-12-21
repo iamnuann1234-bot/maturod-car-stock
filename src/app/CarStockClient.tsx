@@ -1323,6 +1323,7 @@ export default function CarStockClient() {
       brand: editBrand.trim(),
       model: editModel.trim(),
       year: Number(editYear) || 2023,
+      registration_year: editRegYear.trim() ? Number(editRegYear) : null,
       color: editColor.trim() || 'ไม่ระบุสี',
       mileage: Number(editMileage) || 0,
       price: Number(editPrice) || 0,
