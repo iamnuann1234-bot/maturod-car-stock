@@ -48,6 +48,8 @@ interface CarProfitItem {
   brand: string;
   model: string;
   year: number;
+    registration_year?: number | null;
+
   plate: string;
   status: 'available' | 'reserved' | 'sold';
   price?: number | null;
@@ -259,7 +261,9 @@ export default function OfficeManagementPage() {
       const [carsRes, dealsRes, expRes, docsRes] = await Promise.all([
         supabase
           .from('cars')
-          .select('id, car_code, brand, model, year, plate, status, price, cost_price, actual_sold_price')
+          .select('id, car_code, brand, model, year, registration_year, plate, status, price, cost_price, actual_sold_price')
+
+          
           .order('created_at', { ascending: false }),
         supabase.from('sales_deals').select('*').order('created_at', { ascending: false }),
         supabase.from('office_expenses').select('*').order('created_at', { ascending: false }),
@@ -483,7 +487,9 @@ export default function OfficeManagementPage() {
       (c) => c.car_code && c.car_code.toLowerCase() === code.trim().toLowerCase()
     );
     if (matched) {
-      setQtCarTitle(`${matched.brand} ${matched.model} ปี ${matched.year}`);
+           const regText = matched.registration_year ? ` (จดทะเบียนปี ${matched.registration_year})` : '';
+      setQtCarTitle(`${matched.brand} ${matched.model} ปี ${matched.year}${regText}`);
+
       if (matched.price) setQtPrice(String(matched.price));
     }
   }
