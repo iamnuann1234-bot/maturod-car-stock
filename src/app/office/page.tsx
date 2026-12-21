@@ -132,6 +132,44 @@ function formatBaht(val: unknown): string {
     ? num.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
     : '0';
 }
+function bahtText(numInput: unknown): string {
+  const num = Number(numInput);
+  if (!Number.isFinite(num) || num <= 0) return 'ศูนย์บาทถ้วน';
+  const digits = ['ศูนย์', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า'];
+  const units = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน', 'ล้าน'];
+  const [intPart, decPart] = num.toFixed(2).split('.');
+
+  const convertGroup = (str: string) => {
+    let res = '';
+    const len = str.length;
+    for (let i = 0; i < len; i++) {
+      const n = Number(str[i]);
+      const pos = len - i - 1;
+      if (n === 0) continue;
+      if (pos === 1 && n === 1) res += 'สิบ';
+      else if (pos === 1 && n === 2) res += 'ยี่สิบ';
+      else if (pos === 0 && n === 1 && len > 1) res += 'เอ็ด';
+      else res += digits[n] + units[pos];
+    }
+    return res;
+  };
+
+  let intText = '';
+  if (intPart === '0') {
+    intText = 'ศูนย์';
+  } else {
+    const groups: string[] = [];
+    for (let i = intPart.length; i > 0; i -= 6) {
+      groups.unshift(intPart.slice(Math.max(0, i - 6), i));
+    }
+    intText = groups.map(convertGroup).join('ล้าน');
+  }
+
+  if (!decPart || decPart === '00') {
+    return `${intText}บาทถ้วน`;
+  }
+  return `${intText}บาท${convertGroup(decPart)}สตางค์`;
+}
 
 export default function OfficeManagementPage() {
   const [currentUser, setCurrentUser] = useState<StaffAccount | null>(null);
@@ -547,10 +585,12 @@ export default function OfficeManagementPage() {
 
     return (
     <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col lg:flex-row">
-      {printDoc && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center p-4 py-6 overflow-y-auto print:bg-white print:p-0">
-          <div className="bg-white rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-6 print:shadow-none print:rounded-none print:max-w-full">
-            <div className="flex items-center justify-between border-b pb-4 print:hidden">
+            {printDoc && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center p-4 py-6 overflow-y-auto print:static print:bg-white print:p-0">
+          <div className="bg-white rounded-3xl max-w-4xl w-full p-6 sm:p-10 shadow-2xl space-y-5 relative overflow-hidden print:shadow-none print:rounded-none print:max-w-full print:p-6">
+            <div className="hidden sm:block print:block absolute top-0 right-0 w-36 h-20 bg-purple-900 rounded-bl-[60px] pointer-events-none" />
+
+            <div className="relative z-10 flex items-center justify-between border-b pb-3 print:hidden">
               <span className="text-xs font-extrabold text-purple-900">
                 ตัวอย่างเอกสาร ({printDoc.doc_number})
               </span>
@@ -572,82 +612,217 @@ export default function OfficeManagementPage() {
               </div>
             </div>
 
-            <div className="space-y-4 text-xs sm:text-sm text-slate-900">
-              <div className="flex flex-wrap justify-between gap-4 border-b-2 border-purple-900 pb-4">
-                <div>
-                  <h2 className="text-lg font-extrabold text-purple-950">มธุรส รถมือสอง (MATUROD CAR CENTER)</h2>
-                  <p className="text-xs text-slate-600">ศูนย์รวมรถยนต์มือสองคัดเกรด ศรีเมืองรัชดา ธนบุรี กรุงเทพฯ</p>
-                  <p className="text-xs text-slate-600">โทร. 082-853-3440, 094-226-4455</p>
+            <div className="relative z-10 space-y-4 text-xs text-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-12 print:grid-cols-12 gap-6 items-start">
+                <div className="sm:col-span-7 print:col-span-7 space-y-4">
+                  <div className="space-y-1.5">
+                                       <img
+                      src="/logo-maturod.png"
+                      alt="โลโก้ มธุรส รถมือสอง"
+                      className="h-16 w-auto object-contain"
+                    />
+
+                    <p className="font-extrabold text-sm text-slate-950 pt-1">
+                      มธุรส รถมือสอง (MATUROD CAR CENTER)
+                    </p>
+                    <p className="text-slate-600 leading-snug">
+                      ศูนย์รวมรถยนต์มือสองคัดเกรด ศรีเมืองรัชดา แขวงปากคลองภาษีเจริญ เขตภาษีเจริญ กรุงเทพฯ 10160
+                    </p>
+                    <p className="text-slate-600">เบอร์มือถือ 082-853-3440, 094-226-4455</p>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200 space-y-0.5">
+                    <p className="font-bold text-purple-900 text-[11px]">ลูกค้า</p>
+                    <p className="font-extrabold text-sm text-slate-950">{printDoc.customer_name}</p>
+                    {printDoc.customer_address && (
+                      <p className="text-slate-600">{printDoc.customer_address}</p>
+                    )}
+                    {printDoc.customer_tax_id && (
+                      <p className="text-slate-600">เลขประจำตัวผู้เสียภาษี {printDoc.customer_tax_id}</p>
+                    )}
+                    {printDoc.customer_phone && (
+                      <p className="text-slate-600">เบอร์โทรศัพท์ {printDoc.customer_phone}</p>
+                    )}
+                  </div>
                 </div>
-                <div className="text-right">
-                  <span className="inline-block px-3 py-1 rounded-lg bg-purple-950 text-white font-extrabold text-sm">
-                    {printDoc.doc_type === 'vat' ? 'ใบกำกับภาษี / ใบเสร็จรับเงิน' : 'ใบเสนอราคา (QUOTATION)'}
-                  </span>
-                  <p className="text-xs font-bold mt-1">เลขที่: {printDoc.doc_number}</p>
-                  <p className="text-xs text-slate-600">วันที่: {printDoc.doc_date}</p>
+
+                <div className="sm:col-span-5 print:col-span-5 space-y-3 pt-2">
+                  <h2 className="text-2xl font-extrabold text-purple-900 tracking-tight">
+                    {printDoc.doc_type === 'vat' ? 'ใบกำกับภาษี / ใบเสร็จ' : 'ใบเสนอราคา'}
+                  </h2>
+
+                  <div className="border-t border-b border-slate-200 py-2.5 space-y-1.5 text-xs">
+                    <div className="grid grid-cols-3">
+                      <span className="font-bold text-purple-900">เลขที่</span>
+                      <span className="col-span-2 font-semibold text-slate-900">{printDoc.doc_number}</span>
+                    </div>
+                    <div className="grid grid-cols-3">
+                      <span className="font-bold text-purple-900">วันที่</span>
+                      <span className="col-span-2 text-slate-800">{printDoc.doc_date}</span>
+                    </div>
+                    {printDoc.doc_type === 'quotation' && (
+                      <div className="grid grid-cols-3">
+                        <span className="font-bold text-purple-900">เครดิต</span>
+                        <span className="col-span-2 text-slate-800">7 วัน</span>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-3">
+                      <span className="font-bold text-purple-900">ผู้ขาย</span>
+                      <span className="col-span-2 text-slate-800">{printDoc.created_by}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 text-xs pt-0.5">
+                    <span className="font-bold text-purple-900">ชื่องาน</span>
+                    <span className="col-span-2 text-slate-800 font-medium">
+                      {printDoc.doc_type === 'quotation' ? 'เสนอราคาจำหน่ายรถยนต์มือสอง' : 'จำหน่ายรถยนต์มือสอง'}
+                    </span>
+                  </div>
                 </div>
               </div>
-
-              <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-1 text-xs">
-                <p><strong>ชื่อลูกค้า / บริษัท:</strong> {printDoc.customer_name}</p>
-                {printDoc.customer_tax_id && <p><strong>เลขประจำตัวผู้เสียภาษี:</strong> {printDoc.customer_tax_id}</p>}
-                {printDoc.customer_address && <p><strong>ที่อยู่:</strong> {printDoc.customer_address}</p>}
-                {printDoc.customer_phone && <p><strong>เบอร์โทรศัพท์:</strong> {printDoc.customer_phone}</p>}
-              </div>
-
-              <table className="w-full border-collapse border border-slate-300 text-xs">
-                <thead>
-                  <tr className="bg-purple-950 text-white">
-                    <th className="border border-slate-300 p-2.5 text-left">รายการ</th>
-                    <th className="border border-slate-300 p-2.5 text-right w-36">จำนวนเงิน (บาท)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="border border-slate-300 p-3">
-                      <p className="font-bold">{printDoc.car_code ? `[${printDoc.car_code}] ` : ''}{printDoc.car_title}</p>
-                      {printDoc.doc_type === 'quotation' && (
-                        <p className="text-slate-600 mt-1">
-                          ไฟแนนซ์: {printDoc.finance_bank || '-'} | ดาวน์: {formatBaht(printDoc.down_payment)} บ. | ยอดจัด:{' '}
-                          {formatBaht(printDoc.subtotal_amount)} บ. | ผ่อน {printDoc.installment_months} งวด งวดละ ~
-                          {formatBaht(printDoc.monthly_installment)} บ./ด.
-                        </p>
-                      )}
-                      {printDoc.note && <p className="text-slate-600 mt-1">หมายเหตุ: {printDoc.note}</p>}
-                    </td>
-                    <td className="border border-slate-300 p-3 text-right font-bold">
-                      {formatBaht(printDoc.doc_type === 'vat' ? printDoc.subtotal_amount : printDoc.grand_total)}
-                    </td>
-                  </tr>
-                  {printDoc.doc_type === 'vat' && (
-                    <tr>
-                      <td className="border border-slate-300 p-2.5 text-right font-bold">ภาษีมูลค่าเพิ่ม (VAT 7%)</td>
-                      <td className="border border-slate-300 p-2.5 text-right font-bold">{formatBaht(printDoc.vat_amount)}</td>
+              <div className="pt-2">
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr className="border-t-2 border-b-2 border-purple-900 text-purple-950 font-extrabold bg-purple-50/50">
+                      <th className="py-2.5 px-2 text-center w-10">#</th>
+                      <th className="py-2.5 px-2 text-left">รายละเอียด</th>
+                      <th className="py-2.5 px-2 text-center w-16">จำนวน</th>
+                      <th className="py-2.5 px-2 text-right w-28">ราคาต่อหน่วย</th>
+                      <th className="py-2.5 px-2 text-right w-20">ส่วนลด</th>
+                      <th className="py-2.5 px-2 text-right w-28">มูลค่า</th>
                     </tr>
-                  )}
-                  <tr className="bg-amber-50">
-                    <td className="border border-slate-300 p-2.5 text-right font-extrabold text-sm">ยอดเงินสุทธิทั้งสิ้น (บาท)</td>
-                    <td className="border border-slate-300 p-2.5 text-right font-extrabold text-sm text-purple-950">
-                      {formatBaht(printDoc.grand_total)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 border-b border-slate-300">
+                    <tr>
+                      <td className="py-3 px-2 text-center align-top font-semibold">1</td>
+                      <td className="py-3 px-2 align-top space-y-1">
+                        <p className="font-bold text-slate-950">
+                          {printDoc.car_code ? `[รหัส ${printDoc.car_code}] ` : ''}
+                          {printDoc.car_title}
+                        </p>
+                        {printDoc.doc_type === 'quotation' && (
+                          <div className="text-[11px] text-slate-600 space-y-0.5">
+                            <p>• สถาบันการเงินที่เสนอ: <strong>{printDoc.finance_bank || '-'}</strong></p>
+                            <p>• เงินดาวน์: <strong>{formatBaht(printDoc.down_payment)} บาท</strong> | ยอดจัดไฟแนนซ์: <strong>{formatBaht(printDoc.subtotal_amount)} บาท</strong></p>
+                            <p>• ตารางผ่อนชำระ: <strong>{printDoc.installment_months} งวด</strong> ค่างวดประมาณ <strong className="text-purple-950">{formatBaht(printDoc.monthly_installment)} บาท/เดือน</strong></p>
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-2 text-center align-top">1 คัน</td>
+                      <td className="py-3 px-2 text-right align-top">{formatBaht(printDoc.doc_type === 'vat' ? printDoc.subtotal_amount : printDoc.grand_total)}</td>
+                      <td className="py-3 px-2 text-right align-top">0.00</td>
+                      <td className="py-3 px-2 text-right align-top font-bold">{formatBaht(printDoc.doc_type === 'vat' ? printDoc.subtotal_amount : printDoc.grand_total)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
 
-              <div className="grid grid-cols-2 gap-6 pt-8 text-center text-xs">
-                <div>
-                  <p className="border-b border-slate-400 w-44 mx-auto pb-6"></p>
-                  <p className="mt-1 font-bold">ผู้รับสินค้า / ลูกค้า</p>
+              <div className="grid grid-cols-1 sm:grid-cols-12 print:grid-cols-12 gap-4 items-end pt-1">
+                <div className="sm:col-span-7 print:col-span-7">
+                  <p className="text-xs font-bold text-slate-700 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 inline-block">
+                    ({bahtText(printDoc.grand_total)})
+                  </p>
                 </div>
-                <div>
-                  <p className="border-b border-slate-400 w-44 mx-auto pb-6"></p>
-                  <p className="mt-1 font-bold">ผู้ออกเอกสาร ({printDoc.created_by})</p>
+                <div className="sm:col-span-5 print:col-span-5 space-y-1.5 text-xs">
+                  <div className="flex justify-between px-2">
+                    <span className="font-bold text-purple-900">รวมเป็นเงิน</span>
+                    <span className="font-semibold">
+                      {formatBaht(printDoc.doc_type === 'vat' ? printDoc.subtotal_amount : printDoc.grand_total)} บาท
+                    </span>
+                  </div>
+                  {printDoc.doc_type === 'vat' && (
+                    <div className="flex justify-between px-2">
+                      <span className="font-bold text-purple-900">ภาษีมูลค่าเพิ่ม 7%</span>
+                      <span className="font-semibold">{formatBaht(printDoc.vat_amount)} บาท</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between px-2 py-1.5 bg-amber-50 rounded-lg border border-amber-200 font-extrabold text-purple-950">
+                    <span>จำนวนเงินรวมทั้งสิ้น</span>
+                    <span>{formatBaht(printDoc.grand_total)} บาท</span>
+                  </div>
+                </div>
+              </div>
+
+              {printDoc.note && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                  <p className="font-extrabold text-purple-900">หมายเหตุเพิ่มเติม</p>
+                  <p className="text-slate-700 mt-0.5">• {printDoc.note}</p>
+                </div>
+              )}
+              {printDoc.doc_type === 'quotation' && (
+                <div className="space-y-2.5 text-[11px] leading-relaxed text-slate-800">
+                  <div className="rounded-xl border border-purple-200 bg-purple-50/40 p-3 space-y-1">
+                    <p className="font-extrabold text-purple-950 text-xs">
+                      เงื่อนไขการรับประกันสินค้า (Warranty)
+                    </p>
+                    <p>
+                      <strong>การรับประกัน :</strong> รับประกันโครงสร้างไม่มีชนหนัก พลิกคว่ำ จมน้ำ ไฟไหม้ ตัดต่อ ยินดีรับซื้อคืน
+                      รับประกันเครื่องยนต์และระบบเกียร์ เป็นระยะเวลา 1 ปี หรือ 10,000 กิโลเมตร (แล้วแต่ระยะใดถึงก่อน)
+                      รับประกันเลขไมล์แท้ แถมฟรีเปลี่ยนถ่ายน้ำมันเครื่องและติดฟิล์มรอบคัน
+                    </p>
+                    <p>
+                      <strong>เงื่อนไขเพิ่มเติม :</strong> ไม่คุ้มครองความเสียหายที่เกิดจากการชนหนัก พลิกคว่ำ จมน้ำ หรือการดัดแปลงสภาพเครื่องยนต์หลังจากส่งมอบรถ
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
+                      <p className="font-extrabold text-slate-900 text-xs">หมายเหตุสำคัญ (Disclaimer)</p>
+                      <ol className="list-decimal list-inside space-y-0.5 text-slate-700">
+                        <li>รายการคำนวณเงินดาวน์ ดอกเบี้ย และค่างวดข้างต้นเป็นการคำนวณเบื้องต้นเพื่อประกอบการตัดสินใจเท่านั้น</li>
+                        <li>ยอดจัดไฟแนนซ์ อัตราดอกเบี้ย ค่างวด และผลการอนุมัติเงื่อนไขเป็นไปตามที่สถาบันการเงินหรือบริษัทไฟแนนซ์กำหนด ขึ้นอยู่กับเครดิตและเอกสารของผู้เช่าซื้อ</li>
+                        <li>ราคาและเงื่อนไขในใบเสนอราคานี้มีผลบังคับใช้ 7 วันเท่านั้น</li>
+                      </ol>
+                    </div>
+
+                    <div className="rounded-xl border border-amber-300 bg-amber-50/60 p-3 space-y-1">
+                      <p className="font-extrabold text-purple-950 text-xs">ขั้นตอนการจองรถยนต์ (Booking Process)</p>
+                      <p className="font-bold text-slate-900">เงินมัดจำการจอง 10,000 บาท (หนึ่งหมื่นบาทถ้วน) ต่อคัน</p>
+                      <div className="pt-1 border-t border-amber-200/80 space-y-0.5">
+                        <p className="font-bold text-purple-900">ช่องทางการโอนเงินจอง</p>
+                        <p><strong>ธนาคาร:</strong> ทหารไทยธนชาต (TTB)</p>
+                        <p><strong>ชื่อบัญชี:</strong> นายพิเชฐ อัศวสุวรรณ์</p>
+                        <p><strong>เลขที่บัญชี:</strong> <span className="font-extrabold text-purple-950">285-202-4849</span></p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-8 pt-6 text-center text-xs">
+                <div className="space-y-2">
+                  <p className="font-bold text-slate-800">ในนาม {printDoc.customer_name}</p>
+                  <div className="grid grid-cols-2 gap-4 pt-8">
+                    <div>
+                      <p className="border-b border-slate-400 pb-1"></p>
+                      <p className="mt-1 text-[11px] text-slate-600">ผู้สั่งซื้อ / ลูกค้า</p>
+                    </div>
+                    <div>
+                      <p className="border-b border-slate-400 pb-1"></p>
+                      <p className="mt-1 text-[11px] text-slate-600">วันที่</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="font-bold text-slate-800">ในนาม มธุรส รถมือสอง</p>
+                  <div className="grid grid-cols-2 gap-4 pt-8">
+                    <div>
+                      <p className="border-b border-slate-400 pb-1 font-semibold text-purple-950">{printDoc.created_by}</p>
+                      <p className="mt-1 text-[11px] text-slate-600">ผู้อนุมัติ</p>
+                    </div>
+                    <div>
+                      <p className="border-b border-slate-400 pb-1">{printDoc.doc_date}</p>
+                      <p className="mt-1 text-[11px] text-slate-600">วันที่</p>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
       )}
+
 
       <aside className="w-full lg:w-64 bg-purple-950 text-white flex flex-col justify-between shrink-0 print:hidden">
         <div className="p-4 space-y-5">
