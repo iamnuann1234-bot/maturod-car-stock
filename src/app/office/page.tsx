@@ -614,6 +614,20 @@ export default function OfficeManagementPage() {
     return (
     <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col lg:flex-row">
             {printDoc && (
+                      <>
+          <style>{`
+            @media print {
+              @page {
+                size: A4 portrait;
+                margin: 0mm;
+              }
+              body {
+                margin: 0;
+                -webkit-print-color-adjust: exact;
+              }
+            }
+          `}</style>
+
         <div className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center p-4 py-6 overflow-y-auto print:static print:bg-white print:p-0">
           <div className="bg-white rounded-3xl max-w-4xl w-full p-6 sm:p-10 shadow-2xl space-y-5 relative overflow-hidden print:shadow-none print:rounded-none print:max-w-full print:p-6">
             <div className="hidden sm:block print:block absolute top-0 right-0 w-36 h-20 bg-purple-900 rounded-bl-[60px] pointer-events-none" />
@@ -871,6 +885,8 @@ export default function OfficeManagementPage() {
             </div>
           </div>
         </div>
+      
+              </>
       )}
 
 
@@ -958,7 +974,8 @@ export default function OfficeManagementPage() {
         </div>
       </aside>
 
-      <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
+            <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6 print:hidden">
+
 
         {activeTab === 'profit' && currentUser.role === 'owner' && (
           <section className="space-y-5">
