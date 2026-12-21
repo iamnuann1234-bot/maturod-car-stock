@@ -1266,6 +1266,8 @@ export default function CarStockClient() {
     setEditBrand(car.brand || '');
     setEditModel(car.model || '');
     setEditYear(String(car.year || 2023));
+        setEditRegYear(car.registration_year ? String(car.registration_year) : '');
+
     setEditColor(car.color || '');
     setEditMileage(String(car.mileage ?? 0));
     setEditPrice(String(car.price ?? 0));
@@ -3501,6 +3503,18 @@ export default function CarStockClient() {
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    ปีที่จดทะเบียน (ค.ศ.)
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="เช่น 2024"
+                    value={editRegYear}
+                    onChange={(e) => setEditRegYear(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
