@@ -4,6 +4,8 @@ export interface CarItem {
   brand?: string;
   model?: string;
   year?: number | string;
+    registration_year?: number | string | null;
+
   price: number;
   mileage?: number | string;
   status?: string;

@@ -9,6 +9,8 @@ const INITIAL_FORM = {
   brand: "",
   model: "",
   year: "",
+    registration_year: "",
+
   price: "",
   mileage: "",
   status: "พร้อมขาย",
@@ -74,6 +76,8 @@ export default function AdminPage() {
       brand: form.brand.trim() || null,
       model: form.model.trim() || null,
       year: form.year.trim() || null,
+            registration_year: form.registration_year.trim() ? Number(form.registration_year.trim()) : null,
+
       price: Number(form.price) || 0,
       mileage: form.mileage.trim() || null,
       status: form.status || "พร้อมขาย",
@@ -189,6 +193,14 @@ export default function AdminPage() {
               onChange={(e) => setForm({ ...form, year: e.target.value })}
               className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
+                    <input
+          type="text"
+          placeholder="ปีที่จดทะเบียน เช่น 2022"
+          value={form.registration_year}
+          onChange={(e) => setForm({ ...form, registration_year: e.target.value })}
+          className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+        />
+
             <input
               type="number"
               placeholder="ราคาขาย (บาท)"
