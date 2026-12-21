@@ -1971,6 +1971,18 @@ export default function CarStockClient() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      ปีที่จดทะเบียน (ค.ศ.)
+                    </label>
+                    <input
+                      type="number"
+                      placeholder="เช่น 2024"
+                      value={regYearInput}
+                      onChange={(e) => setRegYearInput(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
