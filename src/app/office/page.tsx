@@ -228,6 +228,10 @@ export default function OfficeManagementPage() {
   const [qtMonths, setQtMonths] = useState('60');
   const [qtMonthly, setQtMonthly] = useState('');
   const [qtNote, setQtNote] = useState('');
+  const [qtCustomerTaxId, setQtCustomerTaxId] = useState('');
+  const [qtCustomerAddress, setQtCustomerAddress] = useState('');
+  const [qtBookingDeposit, setQtBookingDeposit] = useState('10000');
+  const [qtPurchaseType, setQtPurchaseType] = useState<'finance' | 'cash_vat'>('finance');
 
   useEffect(() => {
     setExpDate(new Date().toISOString().split('T')[0]);
@@ -483,12 +487,20 @@ export default function OfficeManagementPage() {
     }
   }
 
-  async function handleCreateQuotation(e: React.FormEvent) {
+    async function handleCreateQuotation(e: React.FormEvent) {
     e.preventDefault();
-    if (!supabase || !currentUser || !qtCarTitle.trim() || !qtCustomerName.trim()) return;
+    if (!supabase || !currentUser || !qtCarTitle.trim()) return;
     const priceNum = Number(qtPrice) || 0;
     const downNum = Number(qtDown) || 0;
+    const depositNum = Number(qtBookingDeposit) || 0;
     const docNum = `QT-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const isCashVat = qtPurchaseType === 'cash_vat';
+    const subtotalVal = isCashVat
+      ? Number((priceNum / 1.07).toFixed(2))
+      : Math.max(0, priceNum - downNum);
+    const vatVal = isCashVat ? Number((priceNum - subtotalVal).toFixed(2)) : 0;
+
     const { data } = await supabase
       .from('office_documents')
       .insert({
@@ -498,25 +510,31 @@ export default function OfficeManagementPage() {
         car_code: qtCarCode.trim().toUpperCase() || null,
         car_title: qtCarTitle.trim(),
         customer_name: qtCustomerName.trim(),
+        customer_tax_id: qtCustomerTaxId.trim() || null,
+        customer_address: qtCustomerAddress.trim() || null,
         customer_phone: qtPhone.trim() || null,
-        finance_bank: qtBank,
-        down_payment: downNum,
-        installment_months: Number(qtMonths) || 60,
-        monthly_installment: Number(qtMonthly) || 0,
-        subtotal_amount: Math.max(0, priceNum - downNum),
-        vat_amount: 0,
+        finance_bank: isCashVat ? 'ซื้อเงินสด (รวม VAT 7%)' : qtBank,
+        down_payment: depositNum,
+        installment_months: isCashVat ? 0 : Number(qtMonths) || 60,
+        monthly_installment: isCashVat ? 0 : Number(qtMonthly) || 0,
+        subtotal_amount: subtotalVal,
+        vat_amount: vatVal,
         grand_total: priceNum,
         created_by: currentUser.name,
-        note: qtNote.trim() || null,
+        note: isCashVat
+          ? `[ซื้อเงินสดมี VAT 7%]${qtNote.trim() ? ' ' + qtNote.trim() : ''}`
+          : `[ดาวน์ ${formatBaht(downNum)} บ.]${qtNote.trim() ? ' ' + qtNote.trim() : ''}`,
       })
       .select()
       .single();
+
     if (data) {
       const created = data as OfficeDocument;
       setDocuments((prev) => [created, ...prev]);
       setPrintDoc(created);
     }
   }
+
 
   async function handleDeleteDocument(id: string) {
     if (!window.confirm('ยืนยันลบเอกสารนี้ใช่หรือไม่?')) return;
@@ -622,28 +640,42 @@ export default function OfficeManagementPage() {
                       className="h-16 w-auto object-contain"
                     />
 
-                    <p className="font-extrabold text-sm text-slate-950 pt-1">
-                      มธุรส รถมือสอง (MATUROD CAR CENTER)
+                                      <p className="font-extrabold text-sm text-slate-950 pt-1">
+                      บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด
                     </p>
                     <p className="text-slate-600 leading-snug">
-                      ศูนย์รวมรถยนต์มือสองคัดเกรด ศรีเมืองรัชดา แขวงปากคลองภาษีเจริญ เขตภาษีเจริญ กรุงเทพฯ 10160
+                      ที่อยู่ : 136/294 ถนนบางขุนเทียน-ชายทะเล ซอยเทียนทะเล 20 แขวงแสมดำ เขตบางขุนเทียน กรุงเทพฯ 10150
                     </p>
-                    <p className="text-slate-600">เบอร์มือถือ 082-853-3440, 094-226-4455</p>
+                    <p className="text-slate-600">
+                      เลขประจำตัวผู้เสียภาษี : 0105559022780 (สำนักงานใหญ่)
+                    </p>
+                    <p className="text-slate-600">เบอร์มือถือ 094-226-4455</p>
                   </div>
 
-                  <div className="pt-2 border-t border-slate-200 space-y-0.5">
+                  <div className="pt-2 border-t border-slate-200 space-y-1">
                     <p className="font-bold text-purple-900 text-[11px]">ลูกค้า</p>
-                    <p className="font-extrabold text-sm text-slate-950">{printDoc.customer_name}</p>
-                    {printDoc.customer_address && (
-                      <p className="text-slate-600">{printDoc.customer_address}</p>
-                    )}
-                    {printDoc.customer_tax_id && (
-                      <p className="text-slate-600">เลขประจำตัวผู้เสียภาษี {printDoc.customer_tax_id}</p>
-                    )}
-                    {printDoc.customer_phone && (
-                      <p className="text-slate-600">เบอร์โทรศัพท์ {printDoc.customer_phone}</p>
+                    {printDoc.customer_name ? (
+                      <>
+                        <p className="font-extrabold text-sm text-slate-950">{printDoc.customer_name}</p>
+                        {printDoc.customer_address && (
+                          <p className="text-slate-600">{printDoc.customer_address}</p>
+                        )}
+                        {printDoc.customer_tax_id && (
+                          <p className="text-slate-600">เลขประจำตัวผู้เสียภาษี {printDoc.customer_tax_id}</p>
+                        )}
+                        {printDoc.customer_phone && (
+                          <p className="text-slate-600">เบอร์โทรศัพท์ {printDoc.customer_phone}</p>
+                        )}
+                      </>
+                    ) : (
+                      <div className="space-y-1.5 pt-1 text-slate-400">
+                        <p>ชื่อลูกค้า / บริษัท : ........................................................................</p>
+                        <p>ที่อยู่ : ..........................................................................................</p>
+                        <p>เลขผู้เสียภาษี : .................................... เบอร์โทร : ............................</p>
+                      </div>
                     )}
                   </div>
+
                 </div>
 
                 <div className="sm:col-span-5 print:col-span-5 space-y-3 pt-2">
@@ -668,7 +700,8 @@ export default function OfficeManagementPage() {
                     )}
                     <div className="grid grid-cols-3">
                       <span className="font-bold text-purple-900">ผู้ขาย</span>
-                      <span className="col-span-2 text-slate-800">{printDoc.created_by}</span>
+                     <span className="col-span-2 font-semibold text-slate-800">บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด</span>
+
                     </div>
                   </div>
 
@@ -692,7 +725,7 @@ export default function OfficeManagementPage() {
                       <th className="py-2.5 px-2 text-right w-28">มูลค่า</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 border-b border-slate-300">
+                                    <tbody className="divide-y divide-slate-200 border-b border-slate-300">
                     <tr>
                       <td className="py-3 px-2 text-center align-top font-semibold">1</td>
                       <td className="py-3 px-2 align-top space-y-1">
@@ -702,17 +735,30 @@ export default function OfficeManagementPage() {
                         </p>
                         {printDoc.doc_type === 'quotation' && (
                           <div className="text-[11px] text-slate-600 space-y-0.5">
-                            <p>• สถาบันการเงินที่เสนอ: <strong>{printDoc.finance_bank || '-'}</strong></p>
-                            <p>• เงินดาวน์: <strong>{formatBaht(printDoc.down_payment)} บาท</strong> | ยอดจัดไฟแนนซ์: <strong>{formatBaht(printDoc.subtotal_amount)} บาท</strong></p>
-                            <p>• ตารางผ่อนชำระ: <strong>{printDoc.installment_months} งวด</strong> ค่างวดประมาณ <strong className="text-purple-950">{formatBaht(printDoc.monthly_installment)} บาท/เดือน</strong></p>
+                            <p>• ประเภทการซื้อ / ไฟแนนซ์: <strong>{printDoc.finance_bank || '-'}</strong></p>
+                            {printDoc.installment_months > 0 ? (
+                              <p>
+                                • ยอดจัดไฟแนนซ์: <strong>{formatBaht(printDoc.subtotal_amount)} บาท</strong> | ผ่อน{' '}
+                                <strong>{printDoc.installment_months} งวด</strong> งวดละประมาณ{' '}
+                                <strong className="text-purple-950">
+                                  {formatBaht(printDoc.monthly_installment)} บาท/เดือน
+                                </strong>
+                              </p>
+                            ) : (
+                              <p>• ชำระเงินสดเต็มจำนวน (ราคารวมภาษีมูลค่าเพิ่ม VAT 7% แล้ว)</p>
+                            )}
                           </div>
                         )}
                       </td>
                       <td className="py-3 px-2 text-center align-top">1 คัน</td>
-                      <td className="py-3 px-2 text-right align-top">{formatBaht(printDoc.doc_type === 'vat' ? printDoc.subtotal_amount : printDoc.grand_total)}</td>
+                      <td className="py-3 px-2 text-right align-top">
+                        {formatBaht(printDoc.vat_amount > 0 ? printDoc.subtotal_amount : printDoc.grand_total)}
+                      </td>
                       <td className="py-3 px-2 text-right align-top">0.00</td>
-                      <td className="py-3 px-2 text-right align-top font-bold">{formatBaht(printDoc.doc_type === 'vat' ? printDoc.subtotal_amount : printDoc.grand_total)}</td>
-                    </tr>
+                      <td className="py-3 px-2 text-right align-top font-bold">
+                        {formatBaht(printDoc.vat_amount > 0 ? printDoc.subtotal_amount : printDoc.grand_total)}
+                      </td>
+                                        </tr>
                   </tbody>
                 </table>
               </div>
@@ -727,10 +773,11 @@ export default function OfficeManagementPage() {
                   <div className="flex justify-between px-2">
                     <span className="font-bold text-purple-900">รวมเป็นเงิน</span>
                     <span className="font-semibold">
-                      {formatBaht(printDoc.doc_type === 'vat' ? printDoc.subtotal_amount : printDoc.grand_total)} บาท
+                    {formatBaht(printDoc.vat_amount > 0 ? printDoc.subtotal_amount : printDoc.grand_total)} บาท
                     </span>
                   </div>
-                  {printDoc.doc_type === 'vat' && (
+                  {printDoc.vat_amount > 0 && (
+
                     <div className="flex justify-between px-2">
                       <span className="font-bold text-purple-900">ภาษีมูลค่าเพิ่ม 7%</span>
                       <span className="font-semibold">{formatBaht(printDoc.vat_amount)} บาท</span>
@@ -777,7 +824,10 @@ export default function OfficeManagementPage() {
 
                     <div className="rounded-xl border border-amber-300 bg-amber-50/60 p-3 space-y-1">
                       <p className="font-extrabold text-purple-950 text-xs">ขั้นตอนการจองรถยนต์ (Booking Process)</p>
-                      <p className="font-bold text-slate-900">เงินมัดจำการจอง 10,000 บาท (หนึ่งหมื่นบาทถ้วน) ต่อคัน</p>
+                      <p className="font-bold text-slate-900">
+  เงินมัดจำการจอง {formatBaht(printDoc.down_payment)} บาท ({bahtText(printDoc.down_payment)}) ต่อคัน
+</p>
+
                       <div className="pt-1 border-t border-amber-200/80 space-y-0.5">
                         <p className="font-bold text-purple-900">ช่องทางการโอนเงินจอง</p>
                         <p><strong>ธนาคาร:</strong> ทหารไทยธนชาต (TTB)</p>
@@ -805,7 +855,8 @@ export default function OfficeManagementPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <p className="font-bold text-slate-800">ในนาม มธุรส รถมือสอง</p>
+                 <p className="font-bold text-slate-800">ในนาม บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด</p>
+
                   <div className="grid grid-cols-2 gap-4 pt-8">
                     <div>
                       <p className="border-b border-slate-400 pb-1 font-semibold text-purple-950">{printDoc.created_by}</p>
@@ -1571,13 +1622,40 @@ export default function OfficeManagementPage() {
 
         {activeTab === 'quotation' && (
           <section className="space-y-5">
-            <form
+                        <form
               onSubmit={handleCreateQuotation}
               className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4"
             >
-              <h2 className="text-lg font-extrabold text-slate-950">
-                สร้างใบเสนอราคารถยนต์ & ตารางจัดไฟแนนซ์ (Quotation)
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-extrabold text-slate-950">
+                  สร้างใบเสนอราคารถยนต์ (Quotation) — บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด
+                </h2>
+                <div className="flex gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setQtPurchaseType('finance')}
+                    className={`px-3 py-1.5 rounded-xl font-extrabold cursor-pointer ${
+                      qtPurchaseType === 'finance'
+                        ? 'bg-purple-900 text-white'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    จัดไฟแนนซ์ (ผ่อนชำระ)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQtPurchaseType('cash_vat')}
+                    className={`px-3 py-1.5 rounded-xl font-extrabold cursor-pointer ${
+                      qtPurchaseType === 'cash_vat'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    ซื้อเงินสด (มี VAT 7%)
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700">รหัสรถ (พิมพ์เพื่อดึงราคา)</label>
@@ -1601,27 +1679,24 @@ export default function OfficeManagementPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ธนาคาร / ไฟแนนซ์</label>
-                  <select
-                    value={qtBank}
-                    onChange={(e) => setQtBank(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white"
-                  >
-                    {FINANCE_BANKS.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="font-bold text-slate-700">ราคารถสุทธิ (บาท) *</label>
+                  <input
+                    type="number"
+                    required
+                    value={qtPrice}
+                    onChange={(e) => setQtPrice(e.target.value)}
+                    placeholder="ราคารถ (รวม VAT)"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-extrabold text-purple-950"
+                  />
                 </div>
+
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ชื่อลูกค้า *</label>
+                  <label className="font-bold text-slate-700">ชื่อลูกค้า / บริษัท (เว้นว่างได้)</label>
                   <input
                     type="text"
-                    required
                     value={qtCustomerName}
                     onChange={(e) => setQtCustomerName(e.target.value)}
-                    placeholder="ชื่อลูกค้าผู้ขอใบเสนอราคา"
+                    placeholder="ปล่อยว่างถ้ายังไม่ระบุชื่อ"
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
                   />
                 </div>
@@ -1636,54 +1711,100 @@ export default function OfficeManagementPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">ราคารถ / เงินดาวน์ (บาท) *</label>
-                  <div className="flex gap-2">
-                    <input
-                      type="number"
-                      required
-                      value={qtPrice}
-                      onChange={(e) => setQtPrice(e.target.value)}
-                      placeholder="ราคารถ"
-                      className="w-1/2 px-3 py-2.5 rounded-xl border border-slate-300 font-bold"
-                    />
-                    <input
-                      type="number"
-                      value={qtDown}
-                      onChange={(e) => setQtDown(e.target.value)}
-                      placeholder="ดาวน์"
-                      className="w-1/2 px-3 py-2.5 rounded-xl border border-slate-300"
-                    />
-                  </div>
+                  <label className="font-bold text-slate-700">เลขผู้เสียภาษีลูกค้า (ถ้ามี)</label>
+                  <input
+                    type="text"
+                    value={qtCustomerTaxId}
+                    onChange={(e) => setQtCustomerTaxId(e.target.value)}
+                    placeholder="เลข 13 หลัก"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">จำนวนงวด / ค่างวดต่อเดือน</label>
-                  <div className="flex gap-2">
-                    <select
-                      value={qtMonths}
-                      onChange={(e) => setQtMonths(e.target.value)}
-                      className="w-1/2 px-2 py-2.5 rounded-xl border border-slate-300 bg-white"
-                    >
-                      <option value="48">48 งวด (4 ปี)</option>
-                      <option value="60">60 งวด (5 ปี)</option>
-                      <option value="72">72 งวด (6 ปี)</option>
-                      <option value="84">84 งวด (7 ปี)</option>
-                    </select>
-                    <input
-                      type="number"
-                      value={qtMonthly}
-                      onChange={(e) => setQtMonthly(e.target.value)}
-                      placeholder="บาท/เดือน"
-                      className="w-1/2 px-3 py-2.5 rounded-xl border border-slate-300 font-bold"
-                    />
-                  </div>
+                  <label className="font-bold text-slate-700">เงินมัดจำการจอง (บาท) *</label>
+                  <input
+                    type="number"
+                    required
+                    value={qtBookingDeposit}
+                    onChange={(e) => setQtBookingDeposit(e.target.value)}
+                    placeholder="10000"
+                    className="w-full px-3 py-2.5 rounded-xl border border-amber-400 bg-amber-50/40 font-bold text-purple-950"
+                  />
                 </div>
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="font-bold text-slate-700">ที่อยู่ลูกค้า (ถ้ามี)</label>
+                  <input
+                    type="text"
+                    value={qtCustomerAddress}
+                    onChange={(e) => setQtCustomerAddress(e.target.value)}
+                    placeholder="ที่อยู่สำหรับออกเอกสาร"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+
+                {qtPurchaseType === 'finance' ? (
+                  <>
+                    <div className="space-y-1">
+                      <label className="font-bold text-slate-700">ธนาคาร / เงินดาวน์ (บาท)</label>
+                      <div className="flex gap-2">
+                        <select
+                          value={qtBank}
+                          onChange={(e) => setQtBank(e.target.value)}
+                          className="w-1/2 px-2 py-2.5 rounded-xl border border-slate-300 bg-white"
+                        >
+                          {FINANCE_BANKS.map((b) => (
+                            <option key={b} value={b}>
+                              {b}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          value={qtDown}
+                          onChange={(e) => setQtDown(e.target.value)}
+                          placeholder="ดาวน์"
+                          className="w-1/2 px-3 py-2.5 rounded-xl border border-slate-300"
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="font-bold text-slate-700">จำนวนงวด / ค่างวดต่อเดือน</label>
+                      <div className="flex gap-2">
+                        <select
+                          value={qtMonths}
+                          onChange={(e) => setQtMonths(e.target.value)}
+                          className="w-1/2 px-2 py-2.5 rounded-xl border border-slate-300 bg-white"
+                        >
+                          <option value="48">48 งวด</option>
+                          <option value="60">60 งวด</option>
+                          <option value="72">72 งวด</option>
+                          <option value="84">84 งวด</option>
+                        </select>
+                        <input
+                          type="number"
+                          value={qtMonthly}
+                          onChange={(e) => setQtMonthly(e.target.value)}
+                          placeholder="บาท/เดือน"
+                          className="w-1/2 px-3 py-2.5 rounded-xl border border-slate-300 font-bold"
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="sm:col-span-2 flex items-center bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2 text-emerald-900 font-bold">
+                    ✓ โหมดซื้อเงินสดมี VAT 7%: ระบบจะถอดยอดก่อน VAT และแยกภาษีมูลค่าเพิ่ม 7% ในใบเสนอราคาให้อัตโนมัติ
+                  </div>
+                )}
+              </div>
+
               <div className="flex flex-col sm:flex-row gap-3 text-xs">
                 <input
                   type="text"
                   value={qtNote}
                   onChange={(e) => setQtNote(e.target.value)}
-                  placeholder="รายการของแถมและโปรโมชันที่เสนอให้ลูกค้า (เช่น ฟรีประกันชั้น 1, ฟรีค่าโอน, ขัดเคลือบสี)"
+                  placeholder="รายการของแถมและโปรโมชันเพิ่มเติม (เช่น ฟรีประกันชั้น 1, ฟรีค่าโอน)"
                   className="flex-1 px-3 py-2.5 rounded-xl border border-slate-300"
                 />
                 <button
@@ -1694,6 +1815,7 @@ export default function OfficeManagementPage() {
                 </button>
               </div>
             </form>
+
 
             <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3">
               <h3 className="text-base font-extrabold text-slate-950">ประวัติใบเสนอราคาที่สร้างแล้ว</h3>
