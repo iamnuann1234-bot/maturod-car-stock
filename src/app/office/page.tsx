@@ -850,27 +850,24 @@ export default function OfficeManagementPage() {
                 </div>
               )}
 
-                            <div className="flex justify-end pt-6 text-center text-xs">
+                             <div className="flex justify-end pt-6 text-center text-xs">
                 <div className="w-full max-w-xs space-y-2">
                   <p className="font-bold text-slate-800">
                     ในนาม บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด
                   </p>
                   <div className="grid grid-cols-2 gap-4 pt-8">
                     <div>
-                      <p className="border-b border-slate-400 pb-1 font-semibold text-purple-950">
-                        {printDoc.created_by}
-                      </p>
+                      <p className="border-b border-slate-400 h-5"></p>
                       <p className="mt-1 text-[11px] text-slate-600">ผู้เสนอราคา</p>
                     </div>
                     <div>
-                      <p className="border-b border-slate-400 pb-1 text-slate-800">
-                        {printDoc.doc_date}
-                      </p>
+                      <p className="border-b border-slate-400 h-5"></p>
                       <p className="mt-1 text-[11px] text-slate-600">วันที่</p>
                     </div>
                   </div>
                 </div>
               </div>
+
             </div>
           </div>
         </div>
