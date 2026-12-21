@@ -440,7 +440,9 @@ export default function OfficeManagementPage() {
       (c) => c.car_code && c.car_code.toLowerCase() === code.trim().toLowerCase()
     );
     if (matched) {
-      setVatCarTitle(`${matched.brand} ${matched.model} ปี ${matched.year} (ทะเบียน ${matched.plate})`);
+            const regText = matched.registration_year ? ` (จดทะเบียนปี ${matched.registration_year})` : '';
+      setVatCarTitle(`${matched.brand} ${matched.model} ปี ${matched.year}${regText} (ทะเบียน ${matched.plate})`);
+
       const targetPrice = matched.actual_sold_price || matched.price;
       if (targetPrice) setVatGrandTotal(String(targetPrice));
     }

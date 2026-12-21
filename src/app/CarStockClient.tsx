@@ -399,7 +399,8 @@ function buildInquiryText(
     }
   }
 
-  return `สวัสดีครับ/ค่ะ สนใจรถ ${codeText}${car.brand} ${car.model} ปี ${car.year} (${priceText}${financeText}) จาก ${DEALER_INFO.shopName} ขอรายละเอียดเพิ่มเติมครับ`;
+    return `สวัสดีครับ/ค่ะ สนใจรถ ${codeText}${car.brand} ${car.model} ปี ${car.year}${car.registration_year ? ` (จดทะเบียนปี ${car.registration_year})` : ''} (${priceText}${financeText}) จาก ${DEALER_INFO.shopName}`;
+
 }
 
 function buildBookingSummaryText(
@@ -418,7 +419,8 @@ function buildBookingSummaryText(
 
   return [
     `นัดหมายเข้ามาดูรถ - ${DEALER_INFO.shopName}`,
-    `รถที่สนใจ: ${codeText}${car.brand} ${car.model} ปี ${car.year} (${priceText})`,
+        `รถที่สนใจ: ${codeText}${car.brand} ${car.model} ปี ${car.year}${car.registration_year ? ` (จดทะเบียนปี ${car.registration_year})` : ''} (${priceText})`,
+
     `วันที่นัดหมาย: ${booking.visitDate || '-'} เวลา ${booking.visitSlot}`,
     `ผู้ติดต่อ: ${booking.customerName?.trim() || '-'} (${booking.customerPhone?.trim() || '-'})`,
     `เซลส์ที่ดูแล: ${booking.salesPerson}`,
@@ -857,8 +859,10 @@ export default function CarStockClient() {
 
   async function handleShareCarLink(car: Car) {
     const shareUrl = getCarShareUrl(car);
-    const shareTitle = `${car.brand} ${car.model} ปี ${car.year} - ${DEALER_INFO.shopName}`;
-    const shareText = `ดูรูปรถและรายละเอียด ${car.car_code ? `[${car.car_code}] ` : ''}${car.brand} ${car.model} ปี ${car.year} (${formatPriceBaht(car?.price)}) ได้ที่ลิงก์นี้ครับ:\n${shareUrl}`;
+      const regText = car.registration_year ? ` (จดทะเบียนปี ${car.registration_year})` : '';
+
+      const shareTitle = `${car.brand} ${car.model} ปี ${car.year}${regText} - ${DEALER_INFO.shopName}`;
+  const shareText = `ดูรูปรถและรายละเอียด ${car.car_code ? `[${car.car_code}] ` : ''}${car.brand} ${car.model} ปี ${car.year}${regText} (${formatPriceBaht(car.price)})...`;
 
     if (navigator.share) {
       try {
@@ -985,7 +989,8 @@ export default function CarStockClient() {
 
       const matchQuery =
         !q ||
-        `${car.car_code || ''} ${car.plate} ${car.brand} ${car.model} ${car.year} ${car.color}`
+            `${car.car_code || ''} ${car.plate} ${car.brand} ${car.model} ${car.year} ${car.registration_year || ''} ${car.color}`
+
           .toLowerCase()
           .includes(q);
 
@@ -2570,7 +2575,8 @@ export default function CarStockClient() {
                                 {DEALER_INFO.brandName}
                               </p>
                               <p className="text-xs font-semibold text-purple-100 mt-0.5 line-clamp-1">
-                                {car.brand} {car.model} ({car.year})
+                               {car.brand} {car.model} ({car.year}{car.registration_year ? ` / จดปี ${car.registration_year}` : ''})
+
                               </p>
                             </div>
                           )}
