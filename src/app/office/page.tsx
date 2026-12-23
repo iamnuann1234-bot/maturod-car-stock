@@ -218,6 +218,16 @@ const [newLeadStatus, setNewLeadStatus] = useState<CrmLeadItem['lead_status']>('
 const [newLeadSales, setNewLeadSales] = useState('');
 const [newLeadNextDate, setNewLeadNextDate] = useState('');
 const [newLeadNote, setNewLeadNote] = useState('');
+  const [editingLeadId, setEditingLeadId] = useState<string | null>(null);
+  const [editLeadData, setEditLeadData] = useState({
+    contact_channel: 'Facebook',
+    customer_name: '',
+    customer_phone: '',
+    interested_car: '',
+    budget: '',
+    sales_person: '',
+    note: '',
+  });
 
   const [profitCarCodeInput, setProfitCarCodeInput] = useState('');
   const [selectedProfitCarId, setSelectedProfitCarId] = useState<string>('');
@@ -1789,18 +1799,65 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
 
   return (
     <div className="bg-white rounded-3xl border border-purple-200 p-5 sm:p-6 shadow-sm space-y-5">
-      {/* แถบหัวข้อด้านบนแบบตาราง CRM */}
-      <div className="rounded-2xl bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div>
-          <h3 className="text-base sm:text-lg font-extrabold">2.2 ลูกค้า &amp; การติดตาม (CRM)</h3>
-          <p className="text-xs text-slate-300">
-            กรอกเฉพาะคอลัมน์หัว &ldquo;สีน้ำเงิน&rdquo; • คอลัมน์หัว &ldquo;สีทอง&rdquo; ระบบคำนวณและแจ้งเตือนอัตโนมัติ
-          </p>
-        </div>
-        <div className="text-xs font-bold text-amber-300 bg-slate-800 px-3.5 py-2 rounded-xl border border-slate-700">
-          รหัสถัดไป (แนะนำ): <span className="text-white font-black">{nextCodePreview}</span> • ทั้งหมด {crmLeads.length} รายการ
-        </div>
-      </div>
+           {/* ฟังก์ชัน Export Excel (.csv) สำหรับหน้า 2.2 */}
+      {(() => {
+        const handleExportLeadsCSV = () => {
+          const headers = [
+            'รหัสลูกค้า', 'วันที่ติดต่อ', 'ช่องทาง', 'ชื่อ-นามสกุล', 'เบอร์โทร',
+            'รุ่นที่สนใจ', 'งบประมาณ (บาท)', 'สถานะลูกค้า', 'พนักงานดูแล',
+            'นัดติดตาม', 'หมายเหตุ',
+          ];
+          const rows = filteredLeads.map((l) => {
+            const st = LEAD_STATUS_OPTIONS.find((s) => s.value === l.lead_status);
+            const dateStr = l.contact_date ? new Date(l.contact_date).toLocaleDateString('th-TH') : '-';
+            const nextStr = l.next_followup_date ? new Date(l.next_followup_date).toLocaleDateString('th-TH') : '-';
+            return [
+              l.customer_code, dateStr, l.contact_channel || '', l.customer_name || '',
+              l.customer_phone || '', l.interested_car || '', Number(l.budget) || 0,
+              st?.label || l.lead_status, l.sales_person || '', nextStr, l.note || '',
+            ];
+          });
+          const escapeCsv = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+          const csv = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows.map((r) => r.map(escapeCsv).join(','))].join('\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.setAttribute('download', `รายการติดตามลูกค้า_CRM_${new Date().toISOString().slice(0, 10)}.csv`);
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        };
+
+        return (
+          <div className="rounded-2xl bg-slate-900 text-white px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+              <h3 className="text-base sm:text-lg font-extrabold">2.2 ลูกค้า &amp; การติดตาม (CRM)</h3>
+              <p className="text-xs text-slate-300">
+                รหัสถัดไป (แนะนำ): <span className="text-amber-300 font-black">{nextCodePreview}</span> • ทั้งหมด {crmLeads.length} รายการ
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 print:hidden">
+              <button
+                type="button"
+                onClick={handleExportLeadsCSV}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                Export Excel (.csv)
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-3.5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                พิมพ์รายงาน / PDF
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
 
       {/* ฟอร์มเพิ่มรายชื่อลูกค้าใหม่ (รวมช่องทางการติดต่อ) */}
       <form onSubmit={handleAddCrmLead} className="rounded-2xl bg-sky-50/70 border border-sky-200 p-4 space-y-3">
@@ -1909,23 +1966,56 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                 const pendingBalance = matchedDeals
                   .filter((d) => d.deal_status !== 'delivered')
                   .reduce((s, d) => s + Math.max(0, (Number(d.selling_price) || 0) - (Number(d.down_payment) || 0)), Number(lead.outstanding_balance) || 0);
+                                const isEditing = editingLeadId === lead.id;
+
                 return (
-                  <tr key={lead.id} className="hover:bg-sky-50/40">
+                  <tr key={lead.id} className={isEditing ? 'bg-amber-50/70' : 'hover:bg-sky-50/40'}>
                     <td className="py-2 px-3 font-extrabold text-slate-900">{lead.customer_code}</td>
                     <td className="py-2 px-3 text-slate-600">{dateStr}</td>
                     <td className="py-2 px-3">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-[11px]">
-                        {lead.contact_channel || 'Facebook'}
-                      </span>
+                      {isEditing ? (
+                        <select
+                          value={editLeadData.contact_channel}
+                          onChange={(e) => setEditLeadData({ ...editLeadData, contact_channel: e.target.value })}
+                          className="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white font-bold"
+                        >
+                          <option value="Facebook">Facebook</option>
+                          <option value="LINE">LINE</option>
+                          <option value="TikTok">TikTok</option>
+                          <option value="โทรศัพท์">โทรศัพท์</option>
+                          <option value="Walk-in หน้าร้าน">Walk-in หน้าร้าน</option>
+                          <option value="อื่นๆ">อื่นๆ</option>
+                        </select>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-[11px]">
+                          {lead.contact_channel || 'Facebook'}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2 px-3">
-                      <p className="font-bold text-slate-900">{lead.customer_name}</p>
-                      <p className="text-[11px] text-slate-500">{lead.customer_phone || '-'}</p>
+                      {isEditing ? (
+                        <div className="space-y-1">
+                          <input type="text" value={editLeadData.customer_name} onChange={(e) => setEditLeadData({ ...editLeadData, customer_name: e.target.value })} placeholder="ชื่อลูกค้า" className="w-36 border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white font-bold" />
+                          <input type="text" value={editLeadData.customer_phone} onChange={(e) => setEditLeadData({ ...editLeadData, customer_phone: e.target.value })} placeholder="เบอร์โทร" className="w-36 border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white block" />
+                        </div>
+                      ) : (
+                        <>
+                          <p className="font-bold text-slate-900">{lead.customer_name}</p>
+                          <p className="text-[11px] text-slate-500">{lead.customer_phone || '-'}</p>
+                        </>
+                      )}
                     </td>
                     <td className="py-2 px-3">
-                      <p className="font-semibold text-slate-800">{lead.interested_car || '-'}</p>
-                      {Number(lead.budget) > 0 && (
-                        <p className="text-[11px] text-slate-500">งบ {formatBaht(lead.budget)} บ.</p>
+                      {isEditing ? (
+                        <div className="space-y-1">
+                          <input type="text" value={editLeadData.interested_car} onChange={(e) => setEditLeadData({ ...editLeadData, interested_car: e.target.value })} placeholder="รุ่นที่สนใจ" className="w-36 border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white" />
+                          <input type="number" value={editLeadData.budget} onChange={(e) => setEditLeadData({ ...editLeadData, budget: e.target.value })} placeholder="งบประมาณ" className="w-36 border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white block" />
+                        </div>
+                      ) : (
+                        <>
+                          <p className="font-semibold text-slate-800">{lead.interested_car || '-'}</p>
+                          {Number(lead.budget) > 0 && <p className="text-[11px] text-slate-500">งบ {formatBaht(lead.budget)} บ.</p>}
+                        </>
                       )}
                     </td>
                     <td className="py-2 px-3">
@@ -1946,40 +2036,86 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                         ))}
                       </select>
                     </td>
-                    <td className="py-2 px-3 font-bold text-slate-700">{lead.sales_person || '-'}</td>
+                    <td className="py-2 px-3 font-bold text-slate-700">
+                      {isEditing ? (
+                        <input type="text" value={editLeadData.sales_person} onChange={(e) => setEditLeadData({ ...editLeadData, sales_person: e.target.value })} placeholder="พนักงานดูแล" className="w-24 border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white" />
+                      ) : (
+                        lead.sales_person || '-'
+                      )}
+                    </td>
                     <td className="py-2 px-3 border-r border-slate-200">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
                         <input
                           type="date"
                           value={lead.next_followup_date || ''}
                           onChange={(e) => handleUpdateLeadField(lead.id, { next_followup_date: e.target.value || null })}
                           className="text-[11px] border border-slate-200 rounded-lg px-2 py-1 bg-white"
                         />
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteLead(lead.id)}
-                          className="text-[11px] text-rose-500 hover:text-rose-700 font-bold px-1.5 cursor-pointer"
-                          title="ลบรายการ"
-                        >
-                          ลบ
-                        </button>
+                        {isEditing ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await handleUpdateLeadField(lead.id, {
+                                  contact_channel: editLeadData.contact_channel,
+                                  customer_name: editLeadData.customer_name.trim() || lead.customer_name,
+                                  customer_phone: editLeadData.customer_phone.trim(),
+                                  interested_car: editLeadData.interested_car.trim(),
+                                  budget: Number(editLeadData.budget) || 0,
+                                  sales_person: editLeadData.sales_person.trim(),
+                                  note: editLeadData.note.trim(),
+                                });
+                                setEditingLeadId(null);
+                              }}
+                              className="text-[11px] bg-emerald-600 text-white font-bold px-2 py-1 rounded-lg cursor-pointer"
+                            >
+                              บันทึก
+                            </button>
+                            <button type="button" onClick={() => setEditingLeadId(null)} className="text-[11px] text-slate-500 font-bold px-1.5 cursor-pointer">
+                              ยกเลิก
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingLeadId(lead.id);
+                                setEditLeadData({
+                                  contact_channel: lead.contact_channel || 'Facebook',
+                                  customer_name: lead.customer_name || '',
+                                  customer_phone: lead.customer_phone || '',
+                                  interested_car: lead.interested_car || '',
+                                  budget: String(lead.budget || ''),
+                                  sales_person: lead.sales_person || '',
+                                  note: lead.note || '',
+                                });
+                              }}
+                              className="text-[11px] text-sky-700 hover:text-sky-900 font-bold px-1.5 cursor-pointer"
+                            >
+                              แก้ไข
+                            </button>
+                            <button type="button" onClick={() => handleDeleteLead(lead.id)} className="text-[11px] text-rose-500 hover:text-rose-700 font-bold px-1 cursor-pointer">
+                              ลบ
+                            </button>
+                          </>
+                        )}
                       </div>
-                      {lead.note && <p className="text-[11px] text-slate-600 mt-1">{lead.note}</p>}
+                      {isEditing ? (
+                        <input type="text" value={editLeadData.note} onChange={(e) => setEditLeadData({ ...editLeadData, note: e.target.value })} placeholder="หมายเหตุ" className="w-full mt-1 border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white" />
+                      ) : (
+                        lead.note && <p className="text-[11px] text-slate-600 mt-1">{lead.note}</p>
+                      )}
                     </td>
-                    <td className="py-2 px-2.5 text-center font-extrabold text-slate-900 bg-amber-50/50">
-                      {boughtCount}
-                    </td>
-                    <td className="py-2 px-3 text-right font-extrabold text-slate-900 bg-amber-50/50">
-                      {totalBought > 0 ? formatBaht(totalBought) : '-'}
-                    </td>
-                    <td className="py-2 px-3 text-right font-extrabold text-rose-600 bg-amber-50/50">
-                      {pendingBalance > 0 ? formatBaht(pendingBalance) : '-'}
-                    </td>
+                    <td className="py-2 px-2.5 text-center font-extrabold text-slate-900 bg-amber-50/50">{boughtCount}</td>
+                    <td className="py-2 px-3 text-right font-extrabold text-slate-900 bg-amber-50/50">{totalBought > 0 ? formatBaht(totalBought) : '-'}</td>
+                    <td className="py-2 px-3 text-right font-extrabold text-rose-600 bg-amber-50/50">{pendingBalance > 0 ? formatBaht(pendingBalance) : '-'}</td>
                     <td className="py-2 px-3 text-center bg-amber-50/50">
                       <span className={`text-[11px] ${alertInfo.className}`}>{alertInfo.text}</span>
                     </td>
                   </tr>
                 );
+
               })
             )}
           </tbody>
