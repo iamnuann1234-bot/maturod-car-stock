@@ -177,7 +177,9 @@ export default function OfficeManagementPage() {
   const [currentUser, setCurrentUser] = useState<StaffAccount | null>(null);
   const [passInput, setPassInput] = useState('');
   const [loginError, setLoginError] = useState('');
-  const [activeTab, setActiveTab] = useState<'profit' | 'crm' | 'expenses' | 'vat' | 'quotation'>('crm');
+  const [activeTab, setActiveTab] = useState<'profit' | 'crm' | 'sales_summary' | 'expenses' | 'vat' | 'quotation'>('crm');
+
+  
   const [isLoading, setIsLoading] = useState(false);
 
   const [cars, setCars] = useState<CarProfitItem[]>([]);
@@ -932,8 +934,22 @@ export default function OfficeManagementPage() {
                 activeTab === 'crm' ? 'bg-amber-300 text-purple-950' : 'text-purple-100 hover:bg-purple-900'
               }`}
             >
+
               2. งานขาย & จัดไฟแนนซ์ ({deals.length})
+
             </button>
+            <button
+  type="button"
+  onClick={() => setActiveTab('sales_summary')}
+  className={`w-[calc(100%-1rem)] ml-4 text-left px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer ${
+    activeTab === 'sales_summary'
+      ? 'bg-amber-300 text-purple-950 font-extrabold'
+      : 'text-purple-200 hover:bg-purple-900'
+  }`}
+>
+  ↳ 2.1 สรุปปล่อยรถ & ยอดขายลูกค้า
+</button>
+
             <button
               type="button"
               onClick={() => setActiveTab('expenses')}
@@ -1334,9 +1350,15 @@ export default function OfficeManagementPage() {
                       </div>
                     );
                   })}
-              </div>
-              {/* ==================== หัวข้อ 2.1 สรุปข้อมูลการปล่อยรถ สถิติยอดขาย และค้นหาลูกค้า ==================== */}
-{(() => {
+                  </div>
+                  </div>
+                   </section>
+                   )}
+                
+
+{/* ==================== หัวข้อ 2.1 สรุปข้อมูลการปล่อยรถ สถิติยอดขาย และค้นหาลูกค้า ==================== */}
+{activeTab === 'sales_summary' && (() => {
+
   const deliveredDeals = deals.filter((d) => d.deal_status === 'delivered');
   const activeDealsCount = deals.filter((d) =>
     ['booked', 'submitted_finance', 'approved'].includes(d.deal_status)
@@ -1541,9 +1563,6 @@ export default function OfficeManagementPage() {
   );
 })()}
 
-            </div>
-          </section>
-        )}
 
         {activeTab === 'expenses' && (
           <section className="space-y-5">
