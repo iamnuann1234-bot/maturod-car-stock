@@ -1043,6 +1043,17 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
 >
   ↳ 2.1 สรุปข้อมูลการปล่อยรถ
 </button>
+<button
+  type="button"
+  onClick={() => setActiveTab('crm_leads')}
+  className={`w-[calc(100%-1rem)] ml-4 text-left px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer ${
+    activeTab === 'crm_leads'
+      ? 'bg-amber-300 text-purple-950 font-extrabold'
+      : 'text-purple-200 hover:bg-purple-900'
+  }`}
+>
+  ↳ 2.2 ลูกค้า &amp; การติดตาม (CRM) ({crmLeads.length})
+</button>
 
             <button
               type="button"
