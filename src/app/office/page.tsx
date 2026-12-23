@@ -1920,7 +1920,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
         <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
           <thead>
             <tr>
-              <th colSpan={8} className="bg-sky-950 text-sky-200 text-[11px] font-bold px-3 py-1.5 border-r border-slate-700">
+              <th colSpan={9} className="bg-sky-950 text-sky-200 text-[11px] font-bold px-3 py-1.5 border-r border-slate-700">
                 ข้อมูลลูกค้าและการติดตาม (แก้ไขสถานะ / นัดติดตามในตารางได้ทันที)
               </th>
               <th colSpan={4} className="bg-amber-500 text-slate-950 text-[11px] font-extrabold px-3 py-1.5 text-center">
@@ -1935,7 +1935,9 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
               <th className="bg-sky-900 text-white py-2.5 px-3 font-bold">รุ่นสนใจ / งบ</th>
               <th className="bg-sky-900 text-white py-2.5 px-3 font-bold">สถานะลูกค้า</th>
               <th className="bg-sky-900 text-white py-2.5 px-3 font-bold">พนักงานดูแล</th>
-              <th className="bg-sky-900 text-white py-2.5 px-3 font-bold border-r border-slate-700">นัดติดตาม / หมายเหตุ</th>
+              <th className="bg-sky-900 text-white py-2.5 px-3 font-bold">นัดติดตาม</th>
+<th className="bg-sky-900 text-white py-2.5 px-3 font-bold border-r border-slate-700">หมายเหตุ / จัดการ</th>
+
               <th className="bg-amber-400 text-slate-950 py-2.5 px-2.5 font-extrabold text-center">ซื้อแล้ว (คัน)</th>
               <th className="bg-amber-400 text-slate-950 py-2.5 px-3 font-extrabold text-right">ยอดซื้อรวม</th>
               <th className="bg-amber-400 text-slate-950 py-2.5 px-3 font-extrabold text-right">ยอดค้างชำระ</th>
@@ -1945,7 +1947,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           <tbody className="divide-y divide-slate-200">
             {filteredLeads.length === 0 ? (
               <tr>
-                <td colSpan={12} className="py-8 text-center text-slate-400">
+                <td colSpan={13} className="py-8 text-center text-slate-400">
                   ยังไม่มีข้อมูลลูกค้าในรายการที่ค้นหา
                 </td>
               </tr>
@@ -2043,70 +2045,97 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                         lead.sales_person || '-'
                       )}
                     </td>
-                    <td className="py-2 px-3 border-r border-slate-200">
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="date"
-                          value={lead.next_followup_date || ''}
-                          onChange={(e) => handleUpdateLeadField(lead.id, { next_followup_date: e.target.value || null })}
-                          className="text-[11px] border border-slate-200 rounded-lg px-2 py-1 bg-white"
-                        />
-                        {isEditing ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await handleUpdateLeadField(lead.id, {
-                                  contact_channel: editLeadData.contact_channel,
-                                  customer_name: editLeadData.customer_name.trim() || lead.customer_name,
-                                  customer_phone: editLeadData.customer_phone.trim(),
-                                  interested_car: editLeadData.interested_car.trim(),
-                                  budget: Number(editLeadData.budget) || 0,
-                                  sales_person: editLeadData.sales_person.trim(),
-                                  note: editLeadData.note.trim(),
-                                });
-                                setEditingLeadId(null);
-                              }}
-                              className="text-[11px] bg-emerald-600 text-white font-bold px-2 py-1 rounded-lg cursor-pointer"
-                            >
-                              บันทึก
-                            </button>
-                            <button type="button" onClick={() => setEditingLeadId(null)} className="text-[11px] text-slate-500 font-bold px-1.5 cursor-pointer">
-                              ยกเลิก
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingLeadId(lead.id);
-                                setEditLeadData({
-                                  contact_channel: lead.contact_channel || 'Facebook',
-                                  customer_name: lead.customer_name || '',
-                                  customer_phone: lead.customer_phone || '',
-                                  interested_car: lead.interested_car || '',
-                                  budget: String(lead.budget || ''),
-                                  sales_person: lead.sales_person || '',
-                                  note: lead.note || '',
-                                });
-                              }}
-                              className="text-[11px] text-sky-700 hover:text-sky-900 font-bold px-1.5 cursor-pointer"
-                            >
-                              แก้ไข
-                            </button>
-                            <button type="button" onClick={() => handleDeleteLead(lead.id)} className="text-[11px] text-rose-500 hover:text-rose-700 font-bold px-1 cursor-pointer">
-                              ลบ
-                            </button>
-                          </>
-                        )}
-                      </div>
-                      {isEditing ? (
-                        <input type="text" value={editLeadData.note} onChange={(e) => setEditLeadData({ ...editLeadData, note: e.target.value })} placeholder="หมายเหตุ" className="w-full mt-1 border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white" />
-                      ) : (
-                        lead.note && <p className="text-[11px] text-slate-600 mt-1">{lead.note}</p>
-                      )}
+                                        {/* ช่องที่ 1: วันนัดติดตาม */}
+                    <td className="py-2 px-3">
+                      <input
+                        type="date"
+                        value={lead.next_followup_date || ''}
+                        onChange={(e) => handleUpdateLeadField(lead.id, { next_followup_date: e.target.value || null })}
+                        className="text-[11px] border border-slate-200 rounded-lg px-2 py-1 bg-white"
+                      />
                     </td>
+
+                    {/* ช่องที่ 2: หมายเหตุ และปุ่ม แก้ไข / ลบ */}
+                    <td className="py-2 px-3 border-r border-slate-200">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex-1 min-w-[140px]">
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={editLeadData.note}
+                              onChange={(e) => setEditLeadData({ ...editLeadData, note: e.target.value })}
+                              placeholder="หมายเหตุ"
+                              className="w-full border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white"
+                            />
+                          ) : (
+                            <span className="text-[11px] text-slate-700 whitespace-normal">
+                              {lead.note || '-'}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isEditing ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await handleUpdateLeadField(lead.id, {
+                                    contact_channel: editLeadData.contact_channel,
+                                    customer_name: editLeadData.customer_name.trim() || lead.customer_name,
+                                    customer_phone: editLeadData.customer_phone.trim(),
+                                    interested_car: editLeadData.interested_car.trim(),
+                                    budget: Number(editLeadData.budget) || 0,
+                                    sales_person: editLeadData.sales_person.trim(),
+                                    note: editLeadData.note.trim(),
+                                  });
+                                  setEditingLeadId(null);
+                                }}
+                                className="text-[11px] bg-emerald-600 text-white font-bold px-2 py-1 rounded-lg cursor-pointer"
+                              >
+                                บันทึก
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingLeadId(null)}
+                                className="text-[11px] text-slate-500 font-bold px-1.5 cursor-pointer"
+                              >
+                                ยกเลิก
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingLeadId(lead.id);
+                                  setEditLeadData({
+                                    contact_channel: lead.contact_channel || 'Facebook',
+                                    customer_name: lead.customer_name || '',
+                                    customer_phone: lead.customer_phone || '',
+                                    interested_car: lead.interested_car || '',
+                                    budget: String(lead.budget || ''),
+                                    sales_person: lead.sales_person || '',
+                                    note: lead.note || '',
+                                  });
+                                }}
+                                className="text-[11px] text-sky-700 hover:text-sky-900 font-bold px-1.5 cursor-pointer"
+                              >
+                                แก้ไข
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteLead(lead.id)}
+                                className="text-[11px] text-rose-500 hover:text-rose-700 font-bold px-1 cursor-pointer"
+                              >
+                                ลบ
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+
                     <td className="py-2 px-2.5 text-center font-extrabold text-slate-900 bg-amber-50/50">{boughtCount}</td>
                     <td className="py-2 px-3 text-right font-extrabold text-slate-900 bg-amber-50/50">{totalBought > 0 ? formatBaht(totalBought) : '-'}</td>
                     <td className="py-2 px-3 text-right font-extrabold text-rose-600 bg-amber-50/50">{pendingBalance > 0 ? formatBaht(pendingBalance) : '-'}</td>
