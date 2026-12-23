@@ -862,26 +862,27 @@ export default function CarStockClient() {
       const regText = car.registration_year ? ` (จดทะเบียนปี ${car.registration_year})` : '';
 
       const shareTitle = `${car.brand} ${car.model} ปี ${car.year}${regText} - ${DEALER_INFO.shopName}`;
-  const shareText = `ดูรูปรถและรายละเอียด ${car.car_code ? `[${car.car_code}] ` : ''}${car.brand} ${car.model} ปี ${car.year}${regText} (${formatPriceBaht(car.price)})...`;
+   const shortText = `${car.car_code ? `[${car.car_code}] ` : ''}${car.brand} ${car.model} ปี ${car.year} (${Number(car.price).toLocaleString()} บ.)`;
 
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: shareTitle,
-          text: shareText,
-          url: shareUrl,
-        });
-        return;
-      } catch {
-        // หากผู้ใช้กดยกเลิกหรือเบราว์เซอร์ไม่รองรับ ให้คัดลอกลิงก์แทน
-      }
-    }
-
+  if (navigator.share) {
     try {
-      await navigator.clipboard.writeText(shareText);
-      setCopiedShareId(car.id);
-      setTimeout(() => setCopiedShareId(null), 2500);
+      await navigator.share({
+        title: shareTitle,
+        text: shortText,
+        url: shareUrl,
+      });
+      return;
     } catch {
+      // หากผู้ใช้กดยกเลิกหรือเบราว์เซอร์ไม่รองรับ ให้คัดลอกลิงก์แทน
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(`${shortText}\n${shareUrl}`);
+    setCopiedShareId(car.id);
+    setTimeout(() => setCopiedShareId(null), 2500);
+  } catch {
+
       window.prompt('คัดลอกลิงก์รถคันนี้เพื่อส่งต่อ:', shareUrl);
     }
   }
