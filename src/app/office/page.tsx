@@ -202,6 +202,8 @@ export default function OfficeManagementPage() {
   const [dealSalesPerson, setDealSalesPerson] = useState('แบงค์');
   const [dealNote, setDealNote] = useState('');
   const [dealFilter, setDealFilter] = useState<'all' | DealStatus>('all');
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [salesPersonFilter, setSalesPersonFilter] = useState('all');
 
   const [expCarCode, setExpCarCode] = useState('');
   const [expCategory, setExpCategory] = useState(EXPENSE_CATEGORIES[0]);
@@ -1333,6 +1335,212 @@ export default function OfficeManagementPage() {
                     );
                   })}
               </div>
+              {/* ==================== หัวข้อ 2.1 สรุปข้อมูลการปล่อยรถ สถิติยอดขาย และค้นหาลูกค้า ==================== */}
+{(() => {
+  const deliveredDeals = deals.filter((d) => d.deal_status === 'delivered');
+  const activeDealsCount = deals.filter((d) =>
+    ['booked', 'submitted_finance', 'approved'].includes(d.deal_status)
+  ).length;
+  const totalDeliveredAmount = deliveredDeals.reduce(
+    (sum, d) => sum + (Number(d.selling_price) || 0),
+    0
+  );
+  const totalDownPayment = deliveredDeals.reduce(
+    (sum, d) => sum + (Number(d.down_payment) || 0),
+    0
+  );
+
+  // สรุปยอดปล่อยรถแยกตามรายชื่อเซลส์
+  const salesSummary = deliveredDeals.reduce<Record<string, { count: number; total: number }>>(
+    (acc, d) => {
+      const name = (d.sales_person || 'ไม่ระบุเซลส์').trim();
+      if (!acc[name]) acc[name] = { count: 0, total: 0 };
+      acc[name].count += 1;
+      acc[name].total += Number(d.selling_price) || 0;
+      return acc;
+    },
+    {}
+  );
+
+  const uniqueSalesPersons = Array.from(
+    new Set(deals.map((d) => (d.sales_person || '').trim()).filter(Boolean))
+  );
+
+  // ค้นหาและกรองข้อมูลลูกค้า (ค้นหาได้จากทุกสถานะ)
+  const filteredCustomers = deals.filter((d) => {
+    const matchSales =
+      salesPersonFilter === 'all' || (d.sales_person || '').trim() === salesPersonFilter;
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return matchSales;
+    const searchable = [
+      d.customer_name,
+      d.customer_phone,
+      d.car_code,
+      d.car_title,
+      d.sales_person,
+      d.finance_bank,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return matchSales && searchable.includes(q);
+  });
+
+  return (
+    <div className="bg-white rounded-3xl border border-purple-200 p-5 sm:p-6 shadow-sm space-y-5 mt-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-4">
+        <div>
+          <h3 className="text-base sm:text-lg font-extrabold text-purple-950">
+            2.1 สรุปสถิติการปล่อยรถ ยอดขาย และฐานข้อมูลลูกค้า
+          </h3>
+          <p className="text-xs text-slate-500">
+            สรุปยอดจากเคสที่เปลี่ยนสถานะเป็น &ldquo;4. ส่งมอบรถเรียบร้อย&rdquo; และระบบค้นหาประวัติลูกค้า
+          </p>
+        </div>
+      </div>
+
+      {/* การ์ดสถิติ 4 ช่อง */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
+          <p className="text-xs font-bold text-emerald-700">ปล่อยรถสำเร็จแล้ว</p>
+          <p className="text-2xl font-black text-emerald-900 mt-1">
+            {deliveredDeals.length} <span className="text-sm font-bold">คัน</span>
+          </p>
+        </div>
+
+        <div className="rounded-2xl bg-purple-50 border border-purple-200 p-4">
+          <p className="text-xs font-bold text-purple-700">ยอดขายปล่อยรถรวม</p>
+          <p className="text-xl sm:text-2xl font-black text-purple-950 mt-1">
+            {formatBaht(totalDeliveredAmount)} <span className="text-xs font-bold">บ.</span>
+          </p>
+        </div>
+
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
+          <p className="text-xs font-bold text-amber-700">ยอดเงินดาวน์รับรวม</p>
+          <p className="text-xl sm:text-2xl font-black text-amber-900 mt-1">
+            {formatBaht(totalDownPayment)} <span className="text-xs font-bold">บ.</span>
+          </p>
+        </div>
+
+        <div className="rounded-2xl bg-sky-50 border border-sky-200 p-4">
+          <p className="text-xs font-bold text-sky-700">เคสรอส่งมอบ / จัดไฟแนนซ์</p>
+          <p className="text-2xl font-black text-sky-900 mt-1">
+            {activeDealsCount} <span className="text-sm font-bold">เคส</span>
+          </p>
+        </div>
+      </div>
+
+      {/* สรุปผลงานการปล่อยรถรายเซลส์ */}
+      {Object.keys(salesSummary).length > 0 && (
+        <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+          <p className="text-xs font-extrabold text-slate-700">
+            สรุปยอดปล่อยรถแยกตามเซลส์ผู้ดูแล (เฉพาะส่งมอบสำเร็จ)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(salesSummary).map(([salesName, info]) => (
+              <div
+                key={salesName}
+                className="bg-white border border-purple-200 rounded-xl px-3 py-2 text-xs flex items-center gap-2 shadow-2xs"
+              >
+                <span className="font-extrabold text-purple-900">{salesName}:</span>
+                <span className="font-bold text-emerald-700">{info.count} คัน</span>
+                <span className="text-slate-400">|</span>
+                <span className="font-bold text-slate-700">{formatBaht(info.total)} บ.</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ช่องค้นหาข้อมูลลูกค้า และกรองตามเซลส์ */}
+      <div className="flex flex-col sm:flex-row gap-2.5 print:hidden">
+        <input
+          type="text"
+          value={customerSearch}
+          onChange={(e) => setCustomerSearch(e.target.value)}
+          placeholder="ค้นหาชื่อลูกค้า, เบอร์โทร, รหัสรถ (เช่น MT-005), รุ่นรถ, ไฟแนนซ์..."
+          className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:border-purple-600"
+        />
+        <select
+          value={salesPersonFilter}
+          onChange={(e) => setSalesPersonFilter(e.target.value)}
+          className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700"
+        >
+          <option value="all">เซลส์ทั้งหมด ({deals.length})</option>
+          {uniqueSalesPersons.map((sp) => (
+            <option key={sp} value={sp}>
+              เซลส์: {sp}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* ตารางแสดงฐานข้อมูลลูกค้าและประวัติการปล่อยรถ */}
+      <div className="overflow-x-auto rounded-2xl border border-slate-200">
+        <table className="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr className="bg-purple-950 text-white">
+              <th className="py-2.5 px-3 font-bold">ลูกค้า / เบอร์โทร</th>
+              <th className="py-2.5 px-3 font-bold">รหัส / รุ่นรถยนต์</th>
+              <th className="py-2.5 px-3 font-bold text-right">ราคาขาย</th>
+              <th className="py-2.5 px-3 font-bold text-right">เงินดาวน์</th>
+              <th className="py-2.5 px-3 font-bold">ไฟแนนซ์ / เซลส์</th>
+              <th className="py-2.5 px-3 font-bold text-center">สถานะ</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {filteredCustomers.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-6 text-center text-slate-400">
+                  ไม่พบข้อมูลลูกค้าที่ค้นหา
+                </td>
+              </tr>
+            ) : (
+              filteredCustomers.map((d) => {
+                const st = DEAL_STATUS_MAP[d.deal_status] || DEAL_STATUS_MAP.booked;
+                return (
+                  <tr key={d.id} className="hover:bg-purple-50/40">
+                    <td className="py-2.5 px-3">
+                      <p className="font-bold text-slate-900">{d.customer_name}</p>
+                      <p className="text-[11px] text-slate-500">{d.customer_phone || '-'}</p>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <p className="font-bold text-purple-950">
+                        {d.car_code ? `[${d.car_code}] ` : ''}
+                        {d.car_title}
+                      </p>
+                      {d.note && <p className="text-[11px] text-slate-500">หมายเหตุ: {d.note}</p>}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-bold text-slate-800">
+                      {formatBaht(d.selling_price)} บ.
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-slate-600">
+                      {formatBaht(d.down_payment)} บ.
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <p className="text-slate-700">{d.finance_bank || '-'}</p>
+                      <p className="text-[11px] font-bold text-purple-800">
+                        เซลส์: {d.sales_person || '-'}
+                      </p>
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      <span
+                        className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${st.badge}`}
+                      >
+                        {st.label}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+})()}
+
             </div>
           </section>
         )}
