@@ -260,6 +260,24 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
   const [expDate, setExpDate] = useState('');
   const [expFilter, setExpFilter] = useState<'all' | ExpenseApproval>('all');
 
+  // === ระบบจัดการรหัสผ่านพนักงาน (เชื่อมตาราง office_users) ===
+  interface OfficeUserRow {
+    id: string;
+    name: string;
+    passcode: string;
+    role: string;
+  }
+
+  const [officeUsers, setOfficeUsers] = useState<OfficeUserRow[]>([]);
+  const [showUserModal, setShowUserModal] = useState(false);
+  const [newStaffName, setNewStaffName] = useState('');
+  const [newStaffPass, setNewStaffPass] = useState('');
+  const [newStaffRole, setNewStaffRole] = useState<UserRole>('staff');
+  const [editingStaffId, setEditingStaffId] = useState<string | null>(null);
+  const [editStaffName, setEditStaffName] = useState('');
+  const [editStaffPass, setEditStaffPass] = useState('');
+  const [editStaffRole, setEditStaffRole] = useState<UserRole>('staff');
+
   const [vatCarCode, setVatCarCode] = useState('');
   const [vatCarTitle, setVatCarTitle] = useState('');
   const [vatCustomerName, setVatCustomerName] = useState('');
@@ -329,22 +347,103 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     }
   }
 
-  function handleLogin(e: React.FormEvent) {
+    async function fetchOfficeUsers() {
+    if (!supabase) return;
+    const { data } = await supabase
+      .from('office_users')
+      .select('*')
+      .order('created_at', { ascending: true });
+    if (Array.isArray(data)) {
+      setOfficeUsers(data as OfficeUserRow[]);
+    }
+  }
+
+  async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
-    const account = OFFICE_ACCOUNTS[passInput.trim()];
-    if (!account) {
+    const code = passInput.trim();
+    if (!code) return;
+
+    // 1. ค้นหารหัสผ่านจากตาราง office_users ใน Supabase ก่อน
+    let matchedAccount: StaffAccount | null = null;
+    if (supabase) {
+      const { data } = await supabase
+        .from('office_users')
+        .select('*')
+        .eq('passcode', code)
+        .maybeSingle();
+
+      if (data) {
+        const isOwner = data.role === 'admin' || data.role === 'owner';
+        matchedAccount = {
+          name: data.name,
+          role: isOwner ? 'owner' : 'staff',
+          roleLabel: isOwner ? 'ผู้บริหาร (เห็นต้นทุน-กำไร)' : 'ฝ่ายขาย / สำนักงาน',
+        };
+      }
+    }
+
+    // 2. สำรองเผื่อใช้รหัสเดิมที่เคยตั้งไว้ในโค้ด
+    if (!matchedAccount && OFFICE_ACCOUNTS[code]) {
+      matchedAccount = OFFICE_ACCOUNTS[code];
+    }
+
+    if (!matchedAccount) {
       setLoginError('รหัสผ่านพนักงานไม่ถูกต้อง กรุณาลองใหม่');
       return;
     }
-    setCurrentUser(account);
+
+    setCurrentUser(matchedAccount);
     setPassInput('');
     setLoginError('');
-    setActiveTab(account.role === 'owner' ? 'profit' : 'crm');
-    if (account.role !== 'owner') setDealSalesPerson(account.name);
+    setActiveTab(matchedAccount.role === 'owner' ? 'profit' : 'crm');
+    if (matchedAccount.role !== 'owner') setDealSalesPerson(matchedAccount.name);
     try {
-      window.sessionStorage.setItem(OFFICE_SESSION_KEY, JSON.stringify(account));
+      window.sessionStorage.setItem(OFFICE_SESSION_KEY, JSON.stringify(matchedAccount));
     } catch {}
   }
+
+  async function handleAddOfficeUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !newStaffName.trim() || !newStaffPass.trim()) return;
+    const { error } = await supabase.from('office_users').insert({
+      name: newStaffName.trim(),
+      passcode: newStaffPass.trim(),
+      role: newStaffRole,
+    });
+    if (error) {
+      alert('รหัสผ่านนี้ซ้ำกับคนอื่นในระบบ กรุณาตั้งรหัสใหม่');
+      return;
+    }
+    setNewStaffName('');
+    setNewStaffPass('');
+    setNewStaffRole('staff');
+    await fetchOfficeUsers();
+  }
+
+  async function handleSaveEditOfficeUser(id: string) {
+    if (!supabase || !editStaffName.trim() || !editStaffPass.trim()) return;
+    const { error } = await supabase
+      .from('office_users')
+      .update({
+        name: editStaffName.trim(),
+        passcode: editStaffPass.trim(),
+        role: editStaffRole,
+      })
+      .eq('id', id);
+    if (error) {
+      alert('ไม่สามารถบันทึกได้ (รหัสผ่านอาจซ้ำกับคนอื่น)');
+      return;
+    }
+    setEditingStaffId(null);
+    await fetchOfficeUsers();
+  }
+
+  async function handleDeleteOfficeUser(id: string, name: string) {
+    if (!supabase || !window.confirm(`ยืนยันลบรหัสผ่านของ "${name}" ใช่หรือไม่?`)) return;
+    await supabase.from('office_users').delete().eq('id', id);
+    await fetchOfficeUsers();
+  }
+
   const getNextCustomerCode = () => {
     const maxNum = crmLeads.reduce((max, item) => {
       const m = String(item.customer_code || '').match(/(\d+)/);
@@ -1121,11 +1220,25 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
         </div>
 
         <div className="p-4 border-t border-purple-800 space-y-2 text-xs font-bold">
+                    {currentUser.role === 'owner' && (
+            <button
+              type="button"
+              onClick={() => {
+                fetchOfficeUsers();
+                setShowUserModal(true);
+              }}
+              className="w-full py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 font-extrabold cursor-pointer shadow-sm"
+            >
+              ตั้งค่ารหัส / พนักงาน
+            </button>
+          )}
+
           <button
             type="button"
             onClick={loadOfficeData}
             className="w-full py-2 rounded-xl bg-purple-800 hover:bg-purple-700 cursor-pointer"
           >
+            
             {isLoading ? 'กำลังโหลด...' : 'รีเฟรชข้อมูลล่าสุด'}
           </button>
           <Link href="/" className="block text-center py-2 rounded-xl bg-white/10 hover:bg-white/20">
@@ -2824,6 +2937,174 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           </section>
         )}
       </main>
+            {/* ==================== Modal จัดการรหัสผ่านพนักงาน ==================== */}
+      {showUserModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border-2 border-purple-200 space-y-5 text-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-purple-950">จัดการรหัสผ่านพนักงาน</h3>
+                <p className="text-xs text-slate-500">เพิ่มพนักงานใหม่ หรือแก้ไขรหัสผ่านเข้าสำนักงาน</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowUserModal(false);
+                  setEditingStaffId(null);
+                }}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* ฟอร์มเพิ่มพนักงานใหม่ */}
+            <form onSubmit={handleAddOfficeUser} className="bg-purple-50/80 border border-purple-200 rounded-2xl p-4 space-y-3 text-xs">
+              <p className="font-extrabold text-purple-950">+ เพิ่มผู้ใช้งาน / พนักงานใหม่</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  required
+                  placeholder="ชื่อพนักงาน (เช่น เซลล์เอ)"
+                  value={newStaffName}
+                  onChange={(e) => setNewStaffName(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder="ตั้งรหัสผ่านใหม่"
+                  value={newStaffPass}
+                  onChange={(e) => setNewStaffPass(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold"
+                />
+                <select
+                  value={newStaffRole}
+                  onChange={(e) => setNewStaffRole(e.target.value as UserRole)}
+                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"
+                >
+                  <option value="staff">ฝ่ายขาย / สำนักงาน</option>
+                  <option value="owner">ผู้บริหาร (เห็นกำไร)</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white font-extrabold cursor-pointer"
+              >
+                บันทึกเพิ่มพนักงานใหม่
+              </button>
+            </form>
+
+            {/* รายชื่อพนักงานทั้งหมดในระบบ */}
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              <p className="text-xs font-extrabold text-slate-700">
+                รายชื่อพนักงานในระบบ ({officeUsers.length} คน)
+              </p>
+              {officeUsers.map((u) => {
+                const isOwnerRole = u.role === 'admin' || u.role === 'owner';
+                const isEditing = editingStaffId === u.id;
+                return (
+                  <div
+                    key={u.id}
+                    className="p-3 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                  >
+                    {isEditing ? (
+                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={editStaffName}
+                          onChange={(e) => setEditStaffName(e.target.value)}
+                          placeholder="ชื่อพนักงาน"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold"
+                        />
+                        <input
+                          type="text"
+                          value={editStaffPass}
+                          onChange={(e) => setEditStaffPass(e.target.value)}
+                          placeholder="รหัสผ่านใหม่"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-bold"
+                        />
+                        <select
+                          value={editStaffRole}
+                          onChange={(e) => setEditStaffRole(e.target.value as UserRole)}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold"
+                        >
+                          <option value="staff">ฝ่ายขาย / สำนักงาน</option>
+                          <option value="owner">ผู้บริหาร (เห็นกำไร)</option>
+                        </select>
+                      </div>
+                    ) : (
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-slate-900 text-sm">{u.name}</span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              isOwnerRole
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-purple-100 text-purple-800'
+                            }`}
+                          >
+                            {isOwnerRole ? 'ผู้บริหาร' : 'ฝ่ายขาย'}
+                          </span>
+                        </div>
+                        <p className="text-slate-500">
+                          รหัสผ่าน: <span className="font-mono font-extrabold text-purple-950">{u.passcode}</span>
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEditOfficeUser(u.id)}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                          >
+                            บันทึก
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingStaffId(null)}
+                            className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold cursor-pointer"
+                          >
+                            ยกเลิก
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingStaffId(u.id);
+                              setEditStaffName(u.name);
+                              setEditStaffPass(u.passcode);
+                              setEditStaffRole(isOwnerRole ? 'owner' : 'staff');
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold cursor-pointer"
+                          >
+                            แก้รหัส / ชื่อ
+                          </button>
+                          {officeUsers.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOfficeUser(u.id, u.name)}
+                              className="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold cursor-pointer"
+                            >
+                              ลบ
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
