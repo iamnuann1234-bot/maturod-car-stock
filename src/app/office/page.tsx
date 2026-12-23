@@ -172,12 +172,30 @@ function bahtText(numInput: unknown): string {
   }
   return `${intText}บาท${convertGroup(decPart)}สตางค์`;
 }
+interface CrmLeadItem {
+  id: string;
+  customer_code: string;
+  contact_date: string;
+  contact_channel: string;
+  customer_name: string;
+  customer_phone: string;
+  interested_car: string;
+  budget: number;
+  lead_status: 'new' | 'following' | 'appointment' | 'waiting_finance' | 'closed' | 'not_interested';
+  sales_person: string;
+  next_followup_date: string | null;
+  note: string;
+  purchased_count: number;
+  total_purchased: number;
+  outstanding_balance: number;
+  created_at?: string;
+}
 
 export default function OfficeManagementPage() {
   const [currentUser, setCurrentUser] = useState<StaffAccount | null>(null);
   const [passInput, setPassInput] = useState('');
   const [loginError, setLoginError] = useState('');
-  const [activeTab, setActiveTab] = useState<'profit' | 'crm' | 'sales_summary' | 'expenses' | 'vat' | 'quotation'>('crm');
+  const [activeTab, setActiveTab] = useState<'profit' | 'crm' | 'sales_summary' | 'crm_leads' | 'expenses' | 'vat' | 'quotation'>('crm');
 
   
   const [isLoading, setIsLoading] = useState(false);
@@ -187,6 +205,19 @@ export default function OfficeManagementPage() {
   const [expenses, setExpenses] = useState<OfficeExpense[]>([]);
   const [documents, setDocuments] = useState<OfficeDocument[]>([]);
   const [printDoc, setPrintDoc] = useState<OfficeDocument | null>(null);
+const [crmLeads, setCrmLeads] = useState<CrmLeadItem[]>([]);
+const [leadSearch, setLeadSearch] = useState('');
+const [leadStatusFilter, setLeadStatusFilter] = useState('all');
+const [leadChannelFilter, setLeadChannelFilter] = useState('all');
+const [newLeadChannel, setNewLeadChannel] = useState('Facebook');
+const [newLeadName, setNewLeadName] = useState('');
+const [newLeadPhone, setNewLeadPhone] = useState('');
+const [newLeadCar, setNewLeadCar] = useState('');
+const [newLeadBudget, setNewLeadBudget] = useState('');
+const [newLeadStatus, setNewLeadStatus] = useState<CrmLeadItem['lead_status']>('new');
+const [newLeadSales, setNewLeadSales] = useState('');
+const [newLeadNextDate, setNewLeadNextDate] = useState('');
+const [newLeadNote, setNewLeadNote] = useState('');
 
   const [profitCarCodeInput, setProfitCarCodeInput] = useState('');
   const [selectedProfitCarId, setSelectedProfitCarId] = useState<string>('');
@@ -263,22 +294,23 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     if (!supabase) return;
     setIsLoading(true);
     try {
-      const [carsRes, dealsRes, expRes, docsRes] = await Promise.all([
-        supabase
-          .from('cars')
-          .select('id, car_code, brand, model, year, registration_year, plate, status, price, cost_price, actual_sold_price')
-
-          
-          .order('created_at', { ascending: false }),
-        supabase.from('sales_deals').select('*').order('created_at', { ascending: false }),
-        supabase.from('office_expenses').select('*').order('created_at', { ascending: false }),
-        supabase.from('office_documents').select('*').order('created_at', { ascending: false }),
-      ]);
-      if (Array.isArray(carsRes.data)) setCars(carsRes.data as CarProfitItem[]);
-      if (Array.isArray(dealsRes.data)) setDeals(dealsRes.data as SalesDeal[]);
-      if (Array.isArray(expRes.data)) setExpenses(expRes.data as OfficeExpense[]);
-      if (Array.isArray(docsRes.data)) setDocuments(docsRes.data as OfficeDocument[]);
+         const [carsRes, dealsRes, expRes, docsRes, leadsRes] = await Promise.all([
+      supabase
+        .from('cars')
+        .select('id, car_code, brand, model, year, registration_year, plate, status, price, cost_price, actual_sold_price')
+        .order('created_at', { ascending: false }),
+      supabase.from('sales_deals').select('*').order('created_at', { ascending: false }),
+      supabase.from('office_expenses').select('*').order('created_at', { ascending: false }),
+      supabase.from('office_documents').select('*').order('created_at', { ascending: false }),
+      supabase.from('crm_leads').select('*').order('customer_code', { ascending: true }),
+    ]);
+    if (Array.isArray(carsRes.data)) setCars(carsRes.data as CarProfitItem[]);
+    if (Array.isArray(dealsRes.data)) setDeals(dealsRes.data as SalesDeal[]);
+    if (Array.isArray(expRes.data)) setExpenses(expRes.data as OfficeExpense[]);
+    if (Array.isArray(docsRes.data)) setDocuments(docsRes.data as OfficeDocument[]);
+    if (Array.isArray(leadsRes.data)) setCrmLeads(leadsRes.data as CrmLeadItem[]);
     } finally {
+
       setIsLoading(false);
     }
   }
@@ -298,6 +330,67 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     try {
       window.sessionStorage.setItem(OFFICE_SESSION_KEY, JSON.stringify(account));
     } catch {}
+  }
+  const getNextCustomerCode = () => {
+    const maxNum = crmLeads.reduce((max, item) => {
+      const m = String(item.customer_code || '').match(/(\d+)/);
+      const n = m ? Number(m[1]) : 0;
+      return n > max ? n : max;
+    }, 0);
+    return `CU${String(maxNum + 1).padStart(4, '0')}`;
+  };
+
+  async function handleAddCrmLead(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !newLeadName.trim()) return;
+    const nextCode = getNextCustomerCode();
+    const { data, error } = await supabase
+      .from('crm_leads')
+      .insert({
+        customer_code: nextCode,
+        contact_date: new Date().toISOString().slice(0, 10),
+        contact_channel: newLeadChannel || 'Facebook',
+        customer_name: newLeadName.trim(),
+        customer_phone: newLeadPhone.trim(),
+        interested_car: newLeadCar.trim(),
+        budget: Number(newLeadBudget) || 0,
+        lead_status: newLeadStatus,
+        sales_person: newLeadSales.trim() || currentUser?.name || '',
+        next_followup_date: newLeadNextDate || null,
+        note: newLeadNote.trim(),
+        purchased_count: newLeadStatus === 'closed' ? 1 : 0,
+        total_purchased: newLeadStatus === 'closed' ? Number(newLeadBudget) || 0 : 0,
+        outstanding_balance: 0,
+      })
+      .select()
+      .single();
+
+    if (!error && data) {
+      setCrmLeads((prev) => [...prev, data as CrmLeadItem]);
+      setNewLeadName('');
+      setNewLeadPhone('');
+      setNewLeadCar('');
+      setNewLeadBudget('');
+      setNewLeadStatus('new');
+      setNewLeadNextDate('');
+      setNewLeadNote('');
+    }
+  }
+
+  async function handleUpdateLeadField(id: string, patch: Partial<CrmLeadItem>) {
+    if (!supabase) return;
+    const { error } = await supabase.from('crm_leads').update(patch).eq('id', id);
+    if (!error) {
+      setCrmLeads((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+    }
+  }
+
+  async function handleDeleteLead(id: string) {
+    if (!supabase || !window.confirm('ต้องการลบข้อมูลลูกค้ารายนี้ใช่หรือไม่?')) return;
+    const { error } = await supabase.from('crm_leads').delete().eq('id', id);
+    if (!error) {
+      setCrmLeads((prev) => prev.filter((item) => item.id !== id));
+    }
   }
 
   function handleLogout() {
@@ -1643,6 +1736,247 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
   );
 })()}
 
+{/* ==================== หัวข้อ 2.2 ลูกค้า & การติดตาม (CRM) ==================== */}
+{activeTab === 'crm_leads' && (() => {
+  const nextCodePreview = getNextCustomerCode();
+
+  const LEAD_STATUS_OPTIONS: { value: CrmLeadItem['lead_status']; label: string; badge: string }[] = [
+    { value: 'new', label: 'ใหม่', badge: 'bg-sky-100 text-sky-800 border-sky-300' },
+    { value: 'following', label: 'กำลังติดตาม', badge: 'bg-indigo-100 text-indigo-800 border-indigo-300' },
+    { value: 'appointment', label: 'นัดดูรถ/ทดลองขับ', badge: 'bg-amber-100 text-amber-800 border-amber-300' },
+    { value: 'waiting_finance', label: 'รอผลไฟแนนซ์', badge: 'bg-orange-100 text-orange-800 border-orange-300' },
+    { value: 'closed', label: 'ปิดการขาย', badge: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
+    { value: 'not_interested', label: 'ไม่สนใจ', badge: 'bg-slate-200 text-slate-700 border-slate-300' },
+  ];
+
+  const getFollowupAlert = (nextDate: string | null, status: CrmLeadItem['lead_status']) => {
+    if (!nextDate || status === 'closed' || status === 'not_interested') {
+      return { text: '-', className: 'text-slate-400 font-normal' };
+    }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const target = new Date(nextDate);
+    target.setHours(0, 0, 0, 0);
+    const diffDays = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0) return { text: 'เลยนัดติดตาม', className: 'text-rose-600 font-extrabold' };
+    if (diffDays === 0) return { text: 'นัดติดตามวันนี้', className: 'text-amber-600 font-extrabold' };
+    if (diffDays <= 3) return { text: 'ภายใน 3 วัน', className: 'text-sky-600 font-bold' };
+    return { text: `อีก ${diffDays} วัน`, className: 'text-slate-500 font-medium' };
+  };
+
+  const filteredLeads = crmLeads.filter((item) => {
+    const matchStatus = leadStatusFilter === 'all' || item.lead_status === leadStatusFilter;
+    const matchChannel = leadChannelFilter === 'all' || item.contact_channel === leadChannelFilter;
+    const q = leadSearch.trim().toLowerCase();
+    if (!q) return matchStatus && matchChannel;
+    const hay = [
+      item.customer_code, item.customer_name, item.customer_phone,
+      item.contact_channel, item.interested_car, item.sales_person, item.note,
+    ].filter(Boolean).join(' ').toLowerCase();
+    return matchStatus && matchChannel && hay.includes(q);
+  });
+
+  return (
+    <div className="bg-white rounded-3xl border border-purple-200 p-5 sm:p-6 shadow-sm space-y-5">
+      {/* แถบหัวข้อด้านบนแบบตาราง CRM */}
+      <div className="rounded-2xl bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h3 className="text-base sm:text-lg font-extrabold">2.2 ลูกค้า &amp; การติดตาม (CRM)</h3>
+          <p className="text-xs text-slate-300">
+            กรอกเฉพาะคอลัมน์หัว &ldquo;สีน้ำเงิน&rdquo; • คอลัมน์หัว &ldquo;สีทอง&rdquo; ระบบคำนวณและแจ้งเตือนอัตโนมัติ
+          </p>
+        </div>
+        <div className="text-xs font-bold text-amber-300 bg-slate-800 px-3.5 py-2 rounded-xl border border-slate-700">
+          รหัสถัดไป (แนะนำ): <span className="text-white font-black">{nextCodePreview}</span> • ทั้งหมด {crmLeads.length} รายการ
+        </div>
+      </div>
+
+      {/* ฟอร์มเพิ่มรายชื่อลูกค้าใหม่ (รวมช่องทางการติดต่อ) */}
+      <form onSubmit={handleAddCrmLead} className="rounded-2xl bg-sky-50/70 border border-sky-200 p-4 space-y-3">
+        <p className="text-xs font-extrabold text-sky-950">+ บันทึกลูกค้าใหม่เข้าระบบติดตาม (รหัส {nextCodePreview})</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <select value={newLeadChannel} onChange={(e) => setNewLeadChannel(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+            <option value="Facebook">ช่องทาง: Facebook</option>
+            <option value="LINE">ช่องทาง: LINE</option>
+            <option value="TikTok">ช่องทาง: TikTok</option>
+            <option value="โทรศัพท์">ช่องทาง: โทรศัพท์</option>
+            <option value="Walk-in หน้าร้าน">ช่องทาง: Walk-in หน้าร้าน</option>
+            <option value="อื่นๆ">ช่องทาง: อื่นๆ</option>
+          </select>
+          <input type="text" required value={newLeadName} onChange={(e) => setNewLeadName(e.target.value)} placeholder="ชื่อ-นามสกุลลูกค้า *" className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
+          <input type="text" value={newLeadPhone} onChange={(e) => setNewLeadPhone(e.target.value)} placeholder="เบอร์โทรศัพท์" className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
+          <input type="text" value={newLeadCar} onChange={(e) => setNewLeadCar(e.target.value)} placeholder="รุ่นรถที่สนใจ (เช่น Yaris Ativ)" className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
+          <input type="number" value={newLeadBudget} onChange={(e) => setNewLeadBudget(e.target.value)} placeholder="งบประมาณ / ราคาเสนอ (บาท)" className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
+          <select value={newLeadStatus} onChange={(e) => setNewLeadStatus(e.target.value as CrmLeadItem['lead_status'])} className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+            {LEAD_STATUS_OPTIONS.map((st) => (<option key={st.value} value={st.value}>สถานะ: {st.label}</option>))}
+          </select>
+          <input type="text" value={newLeadSales} onChange={(e) => setNewLeadSales(e.target.value)} placeholder={`พนักงานดูแล (ค่าเริ่มต้น: ${currentUser?.name || 'ระบุชื่อ'})`} className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
+          <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-slate-300">
+            <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap">นัดติดตาม:</span>
+            <input type="date" value={newLeadNextDate} onChange={(e) => setNewLeadNextDate(e.target.value)} className="w-full text-xs bg-transparent focus:outline-none" />
+          </div>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input type="text" value={newLeadNote} onChange={(e) => setNewLeadNote(e.target.value)} placeholder="หมายเหตุ (เช่น นัดดูรถที่ร้าน, ส่งรูปรถ/ตารางผ่อนให้แล้ว...)" className="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
+          <button type="submit" className="px-5 py-2 rounded-xl bg-sky-800 hover:bg-sky-900 text-white text-xs font-extrabold cursor-pointer">
+            + เพิ่มลูกค้า ({nextCodePreview})
+          </button>
+        </div>
+      </form>
+      {/* ช่องค้นหาและตัวกรองข้อมูลลูกค้า */}
+      <div className="flex flex-col sm:flex-row gap-2.5">
+        <input
+          type="text"
+          value={leadSearch}
+          onChange={(e) => setLeadSearch(e.target.value)}
+          placeholder="ค้นหารหัสลูกค้า (CU...), ชื่อ-นามสกุล, เบอร์โทร, รุ่นรถ, พนักงานดูแล, หมายเหตุ..."
+          className="flex-1 px-4 py-2 rounded-xl border border-slate-300 text-xs"
+        />
+        <select value={leadChannelFilter} onChange={(e) => setLeadChannelFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+          <option value="all">ทุกช่องทางติดต่อ</option>
+          <option value="Facebook">Facebook</option>
+          <option value="LINE">LINE</option>
+          <option value="TikTok">TikTok</option>
+          <option value="โทรศัพท์">โทรศัพท์</option>
+          <option value="Walk-in หน้าร้าน">Walk-in หน้าร้าน</option>
+          <option value="อื่นๆ">อื่นๆ</option>
+        </select>
+        <select value={leadStatusFilter} onChange={(e) => setLeadStatusFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+          <option value="all">ทุกสถานะลูกค้า ({crmLeads.length})</option>
+          {LEAD_STATUS_OPTIONS.map((st) => (<option key={st.value} value={st.value}>{st.label}</option>))}
+        </select>
+      </div>
+
+      {/* ตารางลูกค้า & การติดตาม (หัวสีน้ำเงิน = กรอกข้อมูล / หัวสีทอง = ระบบคำนวณอัตโนมัติ) */}
+      <div className="overflow-x-auto rounded-2xl border border-slate-300">
+        <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
+          <thead>
+            <tr>
+              <th colSpan={8} className="bg-sky-950 text-sky-200 text-[11px] font-bold px-3 py-1.5 border-r border-slate-700">
+                ข้อมูลลูกค้าและการติดตาม (แก้ไขสถานะ / นัดติดตามในตารางได้ทันที)
+              </th>
+              <th colSpan={4} className="bg-amber-500 text-slate-950 text-[11px] font-extrabold px-3 py-1.5 text-center">
+                อัตโนมัติ
+              </th>
+            </tr>
+            <tr className="text-[11px]">
+              <th className="bg-sky-900 text-white py-2.5 px-3 font-bold">รหัสลูกค้า *</th>
+              <th className="bg-sky-900 text-white py-2.5 px-3 font-bold">วันที่ติดต่อ</th>
+              <th className="bg-sky-900 text-white py-2.5 px-3 font-bold">ช่องทาง</th>
+              <th className="bg-sky-900 text-white py-2.5 px-3 font-bold">ชื่อ-นามสกุล *</th>
+              <th className="bg-sky-900 text-white py-2.5 px-3 font-bold">รุ่นสนใจ / งบ</th>
+              <th className="bg-sky-900 text-white py-2.5 px-3 font-bold">สถานะลูกค้า</th>
+              <th className="bg-sky-900 text-white py-2.5 px-3 font-bold">พนักงานดูแล</th>
+              <th className="bg-sky-900 text-white py-2.5 px-3 font-bold border-r border-slate-700">นัดติดตาม / หมายเหตุ</th>
+              <th className="bg-amber-400 text-slate-950 py-2.5 px-2.5 font-extrabold text-center">ซื้อแล้ว (คัน)</th>
+              <th className="bg-amber-400 text-slate-950 py-2.5 px-3 font-extrabold text-right">ยอดซื้อรวม</th>
+              <th className="bg-amber-400 text-slate-950 py-2.5 px-3 font-extrabold text-right">ยอดค้างชำระ</th>
+              <th className="bg-amber-400 text-slate-950 py-2.5 px-3 font-extrabold text-center">แจ้งเตือนติดตาม</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200">
+            {filteredLeads.length === 0 ? (
+              <tr>
+                <td colSpan={12} className="py-8 text-center text-slate-400">
+                  ยังไม่มีข้อมูลลูกค้าในรายการที่ค้นหา
+                </td>
+              </tr>
+            ) : (
+              filteredLeads.map((lead) => {
+                const stObj = LEAD_STATUS_OPTIONS.find((s) => s.value === lead.lead_status) || LEAD_STATUS_OPTIONS[0];
+                const alertInfo = getFollowupAlert(lead.next_followup_date, lead.lead_status);
+                const dateStr = lead.contact_date ? new Date(lead.contact_date).toLocaleDateString('th-TH') : '-';
+                const matchedDeals = deals.filter((d) =>
+                  (lead.customer_phone && d.customer_phone === lead.customer_phone) ||
+                  (lead.customer_name && d.customer_name.trim() === lead.customer_name.trim())
+                );
+                const deliveredMatched = matchedDeals.filter((d) => d.deal_status === 'delivered');
+                const boughtCount = deliveredMatched.length > 0 ? deliveredMatched.length : (lead.lead_status === 'closed' ? Math.max(1, Number(lead.purchased_count) || 1) : 0);
+                const totalBought = deliveredMatched.length > 0
+                  ? deliveredMatched.reduce((s, d) => s + (Number(d.selling_price) || 0), 0)
+                  : (lead.lead_status === 'closed' ? (Number(lead.total_purchased) || Number(lead.budget) || 0) : 0);
+                const pendingBalance = matchedDeals
+                  .filter((d) => d.deal_status !== 'delivered')
+                  .reduce((s, d) => s + Math.max(0, (Number(d.selling_price) || 0) - (Number(d.down_payment) || 0)), Number(lead.outstanding_balance) || 0);
+                return (
+                  <tr key={lead.id} className="hover:bg-sky-50/40">
+                    <td className="py-2 px-3 font-extrabold text-slate-900">{lead.customer_code}</td>
+                    <td className="py-2 px-3 text-slate-600">{dateStr}</td>
+                    <td className="py-2 px-3">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-[11px]">
+                        {lead.contact_channel || 'Facebook'}
+                      </span>
+                    </td>
+                    <td className="py-2 px-3">
+                      <p className="font-bold text-slate-900">{lead.customer_name}</p>
+                      <p className="text-[11px] text-slate-500">{lead.customer_phone || '-'}</p>
+                    </td>
+                    <td className="py-2 px-3">
+                      <p className="font-semibold text-slate-800">{lead.interested_car || '-'}</p>
+                      {Number(lead.budget) > 0 && (
+                        <p className="text-[11px] text-slate-500">งบ {formatBaht(lead.budget)} บ.</p>
+                      )}
+                    </td>
+                    <td className="py-2 px-3">
+                      <select
+                        value={lead.lead_status}
+                        onChange={(e) => {
+                          const nextSt = e.target.value as CrmLeadItem['lead_status'];
+                          handleUpdateLeadField(lead.id, {
+                            lead_status: nextSt,
+                            purchased_count: nextSt === 'closed' ? Math.max(1, Number(lead.purchased_count) || 1) : 0,
+                            total_purchased: nextSt === 'closed' ? (Number(lead.total_purchased) || Number(lead.budget) || 0) : 0,
+                          });
+                        }}
+                        className={`px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer ${stObj.badge}`}
+                      >
+                        {LEAD_STATUS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="py-2 px-3 font-bold text-slate-700">{lead.sales_person || '-'}</td>
+                    <td className="py-2 px-3 border-r border-slate-200">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="date"
+                          value={lead.next_followup_date || ''}
+                          onChange={(e) => handleUpdateLeadField(lead.id, { next_followup_date: e.target.value || null })}
+                          className="text-[11px] border border-slate-200 rounded-lg px-2 py-1 bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLead(lead.id)}
+                          className="text-[11px] text-rose-500 hover:text-rose-700 font-bold px-1.5 cursor-pointer"
+                          title="ลบรายการ"
+                        >
+                          ลบ
+                        </button>
+                      </div>
+                      {lead.note && <p className="text-[11px] text-slate-600 mt-1">{lead.note}</p>}
+                    </td>
+                    <td className="py-2 px-2.5 text-center font-extrabold text-slate-900 bg-amber-50/50">
+                      {boughtCount}
+                    </td>
+                    <td className="py-2 px-3 text-right font-extrabold text-slate-900 bg-amber-50/50">
+                      {totalBought > 0 ? formatBaht(totalBought) : '-'}
+                    </td>
+                    <td className="py-2 px-3 text-right font-extrabold text-rose-600 bg-amber-50/50">
+                      {pendingBalance > 0 ? formatBaht(pendingBalance) : '-'}
+                    </td>
+                    <td className="py-2 px-3 text-center bg-amber-50/50">
+                      <span className={`text-[11px] ${alertInfo.className}`}>{alertInfo.text}</span>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+})()}
 
 
         {activeTab === 'expenses' && (
