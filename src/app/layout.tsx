@@ -22,7 +22,17 @@ export const metadata: Metadata = {
   title: "มธุรส รถมือสอง | MATUROD CAR CENTER - รถคัดเกรดพร้อมขาย",
   description:
     "มธุรส รถมือสอง (MATUROD CAR CENTER) ศูนย์รถยนต์ศรีเมืองรัชดา รถมือสองคัดเกรด การันตีไม่มีชนหนัก-จมน้ำ เลขไมล์แท้ จัดไฟแนนซ์อนุมัติไว",
+ appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "มธุรส รถบ้าน",
+  },
+  icons: {
+    icon: "/logo-maturod.png",
+    apple: "/logo-maturod.png",
+  },
 };
+
 
 export default function RootLayout({
   children,
