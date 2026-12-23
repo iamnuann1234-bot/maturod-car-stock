@@ -71,6 +71,8 @@ interface SalesDeal {
   sales_person: string;
   deal_status: DealStatus;
   note?: string | null;
+contact_channel?: string | null; // 👈 เพิ่มบรรทัดนี้
+
   created_at: string;
 }
 
@@ -244,6 +246,8 @@ const [newLeadNote, setNewLeadNote] = useState('');
   const [dealCustomerPhone, setDealCustomerPhone] = useState('');
   const [dealSalesPerson, setDealSalesPerson] = useState('แบงค์');
   const [dealNote, setDealNote] = useState('');
+  const [dealChannel, setDealChannel] = useState('Facebook');
+
   const [dealFilter, setDealFilter] = useState<'all' | DealStatus>('all');
   const [customerSearch, setCustomerSearch] = useState('');
   const [salesPersonFilter, setSalesPersonFilter] = useState('all');
@@ -416,6 +420,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       lead.interested_car ? ` สนใจ: ${lead.interested_car}` : ''
     }${lead.note ? ` • ${lead.note}` : ''}`;
     setDealNote(channelNote);
+    setDealChannel(lead.contact_channel || 'Facebook');
 
     setActiveTab('crm');
   }
@@ -492,6 +497,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
         customer_name: dealCustomerName.trim(),
         customer_phone: dealCustomerPhone.trim() || '-',
         sales_person: dealSalesPerson,
+        contact_channel: dealChannel || 'Facebook', // 👈 เพิ่มบรรทัดนี้
         deal_status: 'booked',
         note: dealNote.trim() || null,
       })
@@ -506,6 +512,8 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       setDealCustomerName('');
       setDealCustomerPhone('');
       setDealNote('');
+      setDealChannel('Facebook');
+
     }
   }
 
@@ -1332,6 +1340,22 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                   </select>
                 </div>
                 <div className="space-y-1">
+  <label className="font-bold text-slate-700">ช่องทางการติดต่อ</label>
+  <select
+    value={dealChannel}
+    onChange={(e) => setDealChannel(e.target.value)}
+    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white"
+  >
+    <option value="Facebook">Facebook (เพจ)</option>
+    <option value="LINE">LINE</option>
+    <option value="TikTok">TikTok</option>
+    <option value="โทรศัพท์">โทรศัพท์</option>
+    <option value="Walk-in หน้าร้าน">Walk-in หน้าร้าน</option>
+    <option value="อื่นๆ">อื่นๆ</option>
+  </select>
+</div>
+
+                <div className="space-y-1">
                   <label className="font-bold text-slate-700">ชื่อลูกค้า *</label>
                   <input
                     type="text"
@@ -1454,6 +1478,12 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                             <strong>ดาวน์:</strong> {formatBaht(deal.down_payment)} บ.
                           </p>
                           <p>
+                            {deal.contact_channel && (
+  <span className="ml-2 px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[11px] font-bold">
+    ช่องทาง: {deal.contact_channel}
+  </span>
+)}
+
                             <strong>ไฟแนนซ์:</strong> {deal.finance_bank || '-'} • <strong>เซลส์:</strong>{' '}
                             {deal.sales_person}
                           </p>
@@ -1537,7 +1567,10 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     {}
   );
   // ดึงช่องทางการติดต่อจากหน้า 2.2 (เทียบเบอร์โทรหรือชื่อลูกค้า)
-  const getCustomerChannel = (d: SalesDeal) => {
+
+    const getCustomerChannel = (d: SalesDeal) => {
+  if (d.contact_channel) return d.contact_channel;
+
     const matchedLead = crmLeads.find(
       (l) =>
         (l.customer_phone && d.customer_phone && l.customer_phone.trim() === d.customer_phone.trim()) ||
