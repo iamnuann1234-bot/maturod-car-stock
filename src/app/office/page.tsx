@@ -206,6 +206,7 @@ export default function OfficeManagementPage() {
   const [dealFilter, setDealFilter] = useState<'all' | DealStatus>('all');
   const [customerSearch, setCustomerSearch] = useState('');
   const [salesPersonFilter, setSalesPersonFilter] = useState('all');
+const [salesMonthFilter, setSalesMonthFilter] = useState('all');
 
   const [expCarCode, setExpCarCode] = useState('');
   const [expCategory, setExpCategory] = useState(EXPENSE_CATEGORIES[0]);
@@ -1358,9 +1359,31 @@ export default function OfficeManagementPage() {
 
 {/* ==================== หัวข้อ 2.1 สรุปข้อมูลการปล่อยรถ สถิติยอดขาย และค้นหาลูกค้า ==================== */}
 {activeTab === 'sales_summary' && (() => {
+  const availableMonths = Array.from(
+    new Set(
+      deals
+        .map((d) => (d.created_at ? String(d.created_at).slice(0, 7) : ''))
+        .filter(Boolean)
+    )
+  ).sort((a, b) => b.localeCompare(a));
 
-  const deliveredDeals = deals.filter((d) => d.deal_status === 'delivered');
-  const activeDealsCount = deals.filter((d) =>
+  const formatMonthThai = (ym: string) => {
+    const [y, m] = ym.split('-');
+    const months = [
+      'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+      'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+    ];
+    const mIdx = Number(m) - 1;
+    return `${months[mIdx] || m} ${Number(y) + 543}`;
+  };
+
+  const dealsInSelectedMonth = deals.filter((d) => {
+    if (salesMonthFilter === 'all') return true;
+    return String(d.created_at || '').startsWith(salesMonthFilter);
+  });
+
+  const deliveredDeals = dealsInSelectedMonth.filter((d) => d.deal_status === 'delivered');
+  const activeDealsCount = dealsInSelectedMonth.filter((d) =>
     ['booked', 'submitted_finance', 'approved'].includes(d.deal_status)
   ).length;
   const totalDeliveredAmount = deliveredDeals.reduce(
@@ -1372,7 +1395,6 @@ export default function OfficeManagementPage() {
     0
   );
 
-  // สรุปยอดปล่อยรถแยกตามรายชื่อเซลส์
   const salesSummary = deliveredDeals.reduce<Record<string, { count: number; total: number }>>(
     (acc, d) => {
       const name = (d.sales_person || 'ไม่ระบุเซลส์').trim();
@@ -1388,8 +1410,7 @@ export default function OfficeManagementPage() {
     new Set(deals.map((d) => (d.sales_person || '').trim()).filter(Boolean))
   );
 
-  // ค้นหาและกรองข้อมูลลูกค้า (ค้นหาได้จากทุกสถานะ)
-  const filteredCustomers = deals.filter((d) => {
+  const filteredCustomers = dealsInSelectedMonth.filter((d) => {
     const matchSales =
       salesPersonFilter === 'all' || (d.sales_person || '').trim() === salesPersonFilter;
     const q = customerSearch.trim().toLowerCase();
@@ -1408,20 +1429,63 @@ export default function OfficeManagementPage() {
     return matchSales && searchable.includes(q);
   });
 
+  const handleExportSalesCSV = () => {
+    const headers = [
+      'วันที่บันทึก', 'ชื่อลูกค้า', 'เบอร์โทร', 'รหัสรถ', 'รุ่นรถยนต์',
+      'ราคาขาย (บาท)', 'เงินดาวน์ (บาท)', 'ไฟแนนซ์', 'เซลส์ผู้ดูแล', 'สถานะ', 'หมายเหตุ',
+    ];
+    const rows = filteredCustomers.map((d) => {
+      const st = DEAL_STATUS_MAP[d.deal_status] || DEAL_STATUS_MAP.booked;
+      const dateStr = d.created_at ? new Date(d.created_at).toLocaleDateString('th-TH') : '-';
+      return [
+        dateStr, d.customer_name || '', d.customer_phone || '', d.car_code || '',
+        d.car_title || '', Number(d.selling_price) || 0, Number(d.down_payment) || 0,
+        d.finance_bank || '', d.sales_person || '', st.label, d.note || '',
+      ];
+    });
+    const escapeCsv = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
+    const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows.map((r) => r.map(escapeCsv).join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `สรุปยอดปล่อยรถลูกค้า_${salesMonthFilter === 'all' ? 'ทั้งหมด' : salesMonthFilter}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
   return (
-    <div className="bg-white rounded-3xl border border-purple-200 p-5 sm:p-6 shadow-sm space-y-5 mt-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-4">
+    <div className="bg-white rounded-3xl border border-purple-200 p-5 sm:p-6 shadow-sm space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <h3 className="text-base sm:text-lg font-extrabold text-purple-950">
             2.1 สรุปสถิติการปล่อยรถ ยอดขาย และฐานข้อมูลลูกค้า
+            {salesMonthFilter !== 'all' ? ` (${formatMonthThai(salesMonthFilter)})` : ''}
           </h3>
           <p className="text-xs text-slate-500">
             สรุปยอดจากเคสที่เปลี่ยนสถานะเป็น &ldquo;4. ส่งมอบรถเรียบร้อย&rdquo; และระบบค้นหาประวัติลูกค้า
           </p>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <button
+            type="button"
+            onClick={handleExportSalesCSV}
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+          >
+            Export Excel (.csv)
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="px-3.5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+          >
+            พิมพ์รายงาน / PDF
+          </button>
+        </div>
       </div>
 
-      {/* การ์ดสถิติ 4 ช่อง */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
           <p className="text-xs font-bold text-emerald-700">ปล่อยรถสำเร็จแล้ว</p>
@@ -1452,7 +1516,6 @@ export default function OfficeManagementPage() {
         </div>
       </div>
 
-      {/* สรุปผลงานการปล่อยรถรายเซลส์ */}
       {Object.keys(salesSummary).length > 0 && (
         <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2">
           <p className="text-xs font-extrabold text-slate-700">
@@ -1473,8 +1536,6 @@ export default function OfficeManagementPage() {
           </div>
         </div>
       )}
-
-      {/* ช่องค้นหาข้อมูลลูกค้า และกรองตามเซลส์ */}
       <div className="flex flex-col sm:flex-row gap-2.5 print:hidden">
         <input
           type="text"
@@ -1484,11 +1545,23 @@ export default function OfficeManagementPage() {
           className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:border-purple-600"
         />
         <select
+          value={salesMonthFilter}
+          onChange={(e) => setSalesMonthFilter(e.target.value)}
+          className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700"
+        >
+          <option value="all">ทุกเดือน / ทุกปี</option>
+          {availableMonths.map((ym) => (
+            <option key={ym} value={ym}>
+              เดือน: {formatMonthThai(ym)}
+            </option>
+          ))}
+        </select>
+        <select
           value={salesPersonFilter}
           onChange={(e) => setSalesPersonFilter(e.target.value)}
           className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700"
         >
-          <option value="all">เซลส์ทั้งหมด ({deals.length})</option>
+          <option value="all">เซลส์ทั้งหมด ({dealsInSelectedMonth.length})</option>
           {uniqueSalesPersons.map((sp) => (
             <option key={sp} value={sp}>
               เซลส์: {sp}
@@ -1497,12 +1570,11 @@ export default function OfficeManagementPage() {
         </select>
       </div>
 
-      {/* ตารางแสดงฐานข้อมูลลูกค้าและประวัติการปล่อยรถ */}
       <div className="overflow-x-auto rounded-2xl border border-slate-200">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="bg-purple-950 text-white">
-              <th className="py-2.5 px-3 font-bold">ลูกค้า / เบอร์โทร</th>
+              <th className="py-2.5 px-3 font-bold">วันที่ / ลูกค้า</th>
               <th className="py-2.5 px-3 font-bold">รหัส / รุ่นรถยนต์</th>
               <th className="py-2.5 px-3 font-bold text-right">ราคาขาย</th>
               <th className="py-2.5 px-3 font-bold text-right">เงินดาวน์</th>
@@ -1520,9 +1592,17 @@ export default function OfficeManagementPage() {
             ) : (
               filteredCustomers.map((d) => {
                 const st = DEAL_STATUS_MAP[d.deal_status] || DEAL_STATUS_MAP.booked;
+                const dateLabel = d.created_at
+                  ? new Date(d.created_at).toLocaleDateString('th-TH', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: '2-digit',
+                    })
+                  : '-';
                 return (
                   <tr key={d.id} className="hover:bg-purple-50/40">
                     <td className="py-2.5 px-3">
+                      <p className="text-[10px] font-semibold text-slate-400">{dateLabel}</p>
                       <p className="font-bold text-slate-900">{d.customer_name}</p>
                       <p className="text-[11px] text-slate-500">{d.customer_phone || '-'}</p>
                     </td>
@@ -1562,6 +1642,7 @@ export default function OfficeManagementPage() {
     </div>
   );
 })()}
+
 
 
         {activeTab === 'expenses' && (
