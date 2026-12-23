@@ -402,6 +402,23 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       setCrmLeads((prev) => prev.filter((item) => item.id !== id));
     }
   }
+  async function handleSendLeadToDeal(lead: CrmLeadItem) {
+    await handleUpdateLeadField(lead.id, {
+      lead_status: 'closed',
+      purchased_count: Math.max(1, Number(lead.purchased_count) || 1),
+      total_purchased: Number(lead.total_purchased) || Number(lead.budget) || 0,
+    });
+
+    setDealCustomerName(lead.customer_name || '');
+    setDealCustomerPhone(lead.customer_phone || '');
+    if (lead.sales_person) setDealSalesPerson(lead.sales_person);
+    const channelNote = `[ช่องทาง: ${lead.contact_channel || 'Facebook'}]${
+      lead.interested_car ? ` สนใจ: ${lead.interested_car}` : ''
+    }${lead.note ? ` • ${lead.note}` : ''}`;
+    setDealNote(channelNote);
+
+    setActiveTab('crm');
+  }
 
   function handleLogout() {
     setCurrentUser(null);
@@ -1519,6 +1536,29 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     },
     {}
   );
+  // ดึงช่องทางการติดต่อจากหน้า 2.2 (เทียบเบอร์โทรหรือชื่อลูกค้า)
+  const getCustomerChannel = (d: SalesDeal) => {
+    const matchedLead = crmLeads.find(
+      (l) =>
+        (l.customer_phone && d.customer_phone && l.customer_phone.trim() === d.customer_phone.trim()) ||
+        (l.customer_name && d.customer_name && l.customer_name.trim() === d.customer_name.trim())
+    );
+    if (matchedLead?.contact_channel) return matchedLead.contact_channel;
+    const noteMatch = String(d.note || '').match(/\[ช่องทาง:\s*([^\]]+)\]/);
+    return noteMatch ? noteMatch[1] : 'ไม่ระบุช่องทาง';
+  };
+
+  // สรุปยอดปล่อยรถแยกตามช่องทางการติดต่อ (เฉพาะส่งมอบสำเร็จ)
+  const channelSummary = deliveredDeals.reduce<Record<string, { count: number; total: number }>>(
+    (acc, d) => {
+      const ch = getCustomerChannel(d);
+      if (!acc[ch]) acc[ch] = { count: 0, total: 0 };
+      acc[ch].count += 1;
+      acc[ch].total += Number(d.selling_price) || 0;
+      return acc;
+    },
+    {}
+  );
 
   const uniqueSalesPersons = Array.from(
     new Set(deals.map((d) => (d.sales_person || '').trim()).filter(Boolean))
@@ -1650,6 +1690,27 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           </div>
         </div>
       )}
+            {Object.keys(channelSummary).length > 0 && (
+        <div className="rounded-2xl bg-sky-50/70 border border-sky-200 p-4 space-y-2">
+          <p className="text-xs font-extrabold text-sky-950">
+            สรุปยอดปล่อยรถแยกตามช่องทางการติดต่อ (ลิงก์จากหน้า 2.2)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(channelSummary).map(([chName, info]) => (
+              <div
+                key={chName}
+                className="bg-white border border-sky-200 rounded-xl px-3 py-2 text-xs flex items-center gap-2 shadow-2xs"
+              >
+                <span className="font-extrabold text-sky-900">{chName}:</span>
+                <span className="font-bold text-emerald-700">{info.count} คัน</span>
+                <span className="text-slate-400">|</span>
+                <span className="font-bold text-slate-700">{formatBaht(info.total)} บ.</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row gap-2.5 print:hidden">
         <input
           type="text"
@@ -1719,6 +1780,10 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                       <p className="text-[10px] font-semibold text-slate-400">{dateLabel}</p>
                       <p className="font-bold text-slate-900">{d.customer_name}</p>
                       <p className="text-[11px] text-slate-500">{d.customer_phone || '-'}</p>
+                      <span className="inline-block mt-0.5 px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
+  {getCustomerChannel(d)}
+</span>
+
                     </td>
                     <td className="py-2.5 px-3">
                       <p className="font-bold text-purple-950">
@@ -2121,6 +2186,15 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                                 }}
                                 className="text-[11px] text-sky-700 hover:text-sky-900 font-bold px-1.5 cursor-pointer"
                               >
+                                <button
+  type="button"
+  onClick={() => handleSendLeadToDeal(lead)}
+  className="text-[11px] bg-purple-900 hover:bg-purple-800 text-white font-bold px-2 py-0.5 rounded-md cursor-pointer"
+  title="ส่งข้อมูลลูกค้าไปเปิดเคสจอง/ไฟแนนซ์ในข้อ 2"
+>
+  ส่งเปิดเคส
+</button>
+
                                 แก้ไข
                               </button>
                               <button
