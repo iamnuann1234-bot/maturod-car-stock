@@ -948,7 +948,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       : 'text-purple-200 hover:bg-purple-900'
   }`}
 >
-  ↳ 2.1 สรุปปล่อยรถ
+  ↳ 2.1 สรุปข้อมูลการปล่อยรถ
 </button>
 
             <button
@@ -1460,7 +1460,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <h3 className="text-base sm:text-lg font-extrabold text-purple-950">
-            2.1 สรุปสถิติการปล่อยรถ
+            2.1 สรุปข้อมูลการปล่อยรถ
             {salesMonthFilter !== 'all' ? ` (${formatMonthThai(salesMonthFilter)})` : ''}
           </h3>
           <p className="text-xs text-slate-500">
