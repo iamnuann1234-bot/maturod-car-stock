@@ -1797,110 +1797,67 @@ export default function CarStockClient() {
           </div>
         </div>
       </header>
-      {!isAdmin && (
-     <aside className="max-w-6xl w-full mx-auto px-4 pt-4 2xl:p-0 2xl:fixed 2xl:left-3 2xl:top-56 2xl:w-56 2xl:z-30">
+            {!isAdmin && (
+        <aside className="max-w-6xl w-full mx-auto px-4 pt-3">
+          <div className="bg-gradient-to-r from-purple-950 via-purple-900 to-purple-950 text-white rounded-2xl px-4 py-2.5 shadow-sm border border-amber-400/80 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-center sm:text-left">
+              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-400 text-purple-950 shrink-0">
+                สุ่มฟรี 1 สิทธิ์ • อายุ 3 เดือน
+              </span>
+              <span className="text-xs sm:text-sm font-extrabold text-white">
+                คูปองส่วนลดออกรถ{' '}
+                <strong className="text-amber-300">500 - 3,000 บาท</strong>
+              </span>
+            </div>
 
-        <div className="bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 text-white rounded-2xl p-4 shadow-xl border-2 border-amber-400/90 space-y-2.5">
-          <div className="text-center space-y-1">
-            <span className="inline-block text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-400 text-purple-950">
-              สุ่มได้ 1 ครั้ง • อายุ 3 เดือน
-            </span>
-            <h2 className="text-sm font-extrabold text-white leading-snug">
-              สุ่มคูปองส่วนลดออกรถ
-            </h2>
-            <p className="text-base font-extrabold text-amber-300">
-              500 - 3,000 บาท
-            </p>
-          </div>
-
-          {!couponResult ? (
-            <div className="bg-white/10 border border-amber-300/40 rounded-xl p-3 text-center space-y-2">
-              {isSpinningCoupon ? (
-                <div className="py-1 space-y-0.5">
-                  <p className="text-[11px] text-amber-200 font-bold">
-                    กำลังสุ่มรางวัล...
-                  </p>
-                  <p className="text-2xl font-extrabold text-amber-300">
-                    {spinningDisplayAmount.toLocaleString('th-TH')} บาท
-                  </p>
-                </div>
-              ) : (
-                <>
+            {!couponResult ? (
+              <div className="flex items-center gap-2 shrink-0">
+                {isSpinningCoupon ? (
+                  <span className="text-sm font-extrabold text-amber-300 px-3 py-1">
+                    กำลังสุ่ม... {spinningDisplayAmount.toLocaleString('th-TH')} บาท
+                  </span>
+                ) : (
                   <button
                     type="button"
                     onClick={handleSpinCoupon}
-                    className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-300 to-amber-400 hover:from-amber-200 hover:to-amber-300 text-purple-950 text-xs font-extrabold shadow-sm transition cursor-pointer"
+                    className="py-1.5 px-4 rounded-xl bg-gradient-to-r from-amber-300 to-amber-400 hover:from-amber-200 hover:to-amber-300 text-purple-950 text-xs font-extrabold shadow-xs transition cursor-pointer"
                   >
-                    กดสุ่มรับคูปอง (1 สิทธิ์)
+                    กดสุ่มรับคูปอง
                   </button>
-                  <p className="text-[10px] text-purple-200 leading-tight">
-                    *จำกัด 1 ครั้งเท่านั้น คูปองมีอายุ 3 เดือน
-                  </p>
-                </>
-              )}
-            </div>
-          ) : isCouponExpired ? (
-            <div className="bg-slate-100 text-slate-700 rounded-xl p-3 border border-rose-300 text-center space-y-1">
-              <span className="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded bg-rose-100 text-rose-700">
-                คูปองหมดอายุแล้ว
-              </span>
-              <p className="text-xs font-extrabold text-slate-800">
-                ส่วนลด {couponResult.amount.toLocaleString('th-TH')} บาท
-              </p>
-              <p className="text-[10px] font-bold text-slate-600">
-                รหัส: {couponResult.code}
-              </p>
-              <p className="text-[10px] text-rose-600 leading-tight">
-                หมดอายุ {couponResult.expiresAtText} (ไม่สามารถกดสุ่มใหม่ได้)
-              </p>
-            </div>
-          ) : (
-            <div className="bg-white text-slate-900 rounded-xl p-3 border-2 border-amber-400 text-center space-y-2">
-              <div>
-                <span className="inline-block text-[9px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700">
-                  ใช้สิทธิ์ครบ 1 ครั้งแล้ว
+                )}
+              </div>
+            ) : isCouponExpired ? (
+              <div className="flex items-center gap-2 text-xs shrink-0">
+                <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-200 border border-rose-400/40 font-bold">
+                  คูปองหมดอายุแล้ว ({couponResult.code})
                 </span>
-                <p className="text-[11px] font-bold text-purple-800 mt-1">
-                  ยินดีด้วย! คุณได้รับส่วนลด
-                </p>
-                <p className="text-xl font-extrabold text-purple-950">
-                  {couponResult.amount.toLocaleString('th-TH')} บาท
-                </p>
               </div>
-
-              <div className="bg-amber-100 border border-amber-300 px-2 py-1.5 rounded-lg">
-                <p className="text-[9px] font-bold text-purple-900">
-                  รหัสคูปองของคุณ
-                </p>
-                <p className="text-xs font-extrabold text-purple-950 tracking-wider">
-                  {couponResult.code}
-                </p>
-                <p className="text-[9px] font-bold text-rose-700 mt-0.5">
-                  ใช้ได้ถึง {couponResult.expiresAtText}
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
+            ) : (
+              <div className="flex flex-wrap items-center justify-center gap-2 shrink-0">
+                <div className="bg-amber-300 text-purple-950 px-2.5 py-1 rounded-lg text-xs font-extrabold">
+                  ได้ส่วนลด {couponResult.amount.toLocaleString('th-TH')} บ. • รหัส:{' '}
+                  <span className="underline">{couponResult.code}</span>
+                </div>
                 <button
                   type="button"
                   onClick={handleCopyCoupon}
-                  className="w-full py-1.5 px-2.5 rounded-lg bg-purple-900 hover:bg-purple-800 text-white text-[11px] font-bold cursor-pointer transition"
+                  className="py-1 px-2.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer transition"
                 >
-                  {copiedCoupon ? 'คัดลอกโค้ดแล้ว!' : 'ก๊อปข้อความใช้สิทธิ์'}
+                  {copiedCoupon ? 'ก๊อปแล้ว!' : 'ก๊อปโค้ด'}
                 </button>
                 <button
                   type="button"
                   onClick={handleSendCouponToLine}
-                  className="w-full py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold cursor-pointer transition"
+                  className="py-1 px-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-white text-[11px] font-extrabold cursor-pointer transition"
                 >
-                  ส่งโค้ดเข้า LINE ร้าน
+                  ส่งเข้า LINE
                 </button>
               </div>
-            </div>
-          )}
-        </div>
-      </aside>
-)}
+            )}
+          </div>
+        </aside>
+      )}
+
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
         {dbError && (
           <div className="bg-rose-50 border border-rose-300 text-rose-800 px-4 py-3 rounded-2xl text-xs font-bold">
