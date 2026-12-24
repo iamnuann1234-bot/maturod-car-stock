@@ -42,20 +42,31 @@ const FINANCE_BANKS = [
   'ซื้อเงินสด (Cash)',
 ];
 
+interface InternalDoc {
+  name: string;
+  url: string;
+  type: string;
+  uploaded_at: string;
+}
+
 interface CarProfitItem {
   id: string;
   car_code?: string | null;
+  title?: string | null;
   brand: string;
   model: string;
   year: number;
-    registration_year?: number | null;
-
+  registration_year?: number | null;
   plate: string;
-  status: 'available' | 'reserved' | 'sold';
+  status: string;
   price?: number | null;
   cost_price?: number | null;
   actual_sold_price?: number | null;
+  intake_date?: string | null;
+  repair_budget?: number | null;
+  internal_docs?: InternalDoc[] | null;
 }
+
 
 type DealStatus = 'booked' | 'submitted_finance' | 'approved' | 'delivered' | 'cancelled';
 
@@ -65,16 +76,25 @@ interface SalesDeal {
   car_title: string;
   selling_price: number;
   down_payment: number;
+  booking_fee?: number | null;
+  booking_status?: string | null;
+  finance_amount?: number | null;
+  sub_down?: number | null;
+  finance_com?: number | null;
+  delivery_date?: string | null;
+  is_transferred?: boolean | null;
+  is_finance_paid?: boolean | null;
+  is_com_paid?: boolean | null;
   finance_bank?: string | null;
   customer_name: string;
   customer_phone: string;
   sales_person: string;
   deal_status: DealStatus;
   note?: string | null;
-contact_channel?: string | null; // 👈 เพิ่มบรรทัดนี้
-
+  contact_channel?: string | null;
   created_at: string;
 }
+
 
 const DEAL_STATUS_MAP: Record<DealStatus, { label: string; badge: string }> = {
   booked: { label: '1. จองรถแล้ว', badge: 'bg-amber-100 text-amber-800 border-amber-300' },
@@ -236,6 +256,10 @@ const [newLeadNote, setNewLeadNote] = useState('');
   const [costInput, setCostInput] = useState('');
   const [actualSoldInput, setActualSoldInput] = useState('');
   const [profitSaveNotice, setProfitSaveNotice] = useState('');
+    const [stockSearch, setStockSearch] = useState('');
+  const [stockStatusFilter, setStockStatusFilter] = useState<'all' | 'available' | 'reserved' | 'sold'>('all');
+  const [viewingDocsCar, setViewingDocsCar] = useState<CarProfitItem | null>(null);
+
 
   const [dealCarCode, setDealCarCode] = useState('');
   const [dealCarTitle, setDealCarTitle] = useState('');
@@ -247,11 +271,20 @@ const [newLeadNote, setNewLeadNote] = useState('');
   const [dealSalesPerson, setDealSalesPerson] = useState('แบงค์');
   const [dealNote, setDealNote] = useState('');
   const [dealChannel, setDealChannel] = useState('Facebook');
+  const [dealBookingFee, setDealBookingFee] = useState('');
+  const [dealBookingStatus, setDealBookingStatus] = useState('รับจองแล้ว');
+  const [dealFinanceAmount, setDealFinanceAmount] = useState('');
+  const [dealSubDown, setDealSubDown] = useState('');
+  const [dealFinanceCom, setDealFinanceCom] = useState('');
 
   const [dealFilter, setDealFilter] = useState<'all' | DealStatus>('all');
   const [customerSearch, setCustomerSearch] = useState('');
   const [salesPersonFilter, setSalesPersonFilter] = useState('all');
 const [salesMonthFilter, setSalesMonthFilter] = useState('all');
+  const [salesYearFilter, setSalesYearFilter] = useState('all');
+  const [salesPeriodFilter, setSalesPeriodFilter] = useState('all');
+  const [comparePrevPeriod, setComparePrevPeriod] = useState(true);
+
 
   const [expCarCode, setExpCarCode] = useState('');
   const [expCategory, setExpCategory] = useState(EXPENSE_CATEGORIES[0]);
@@ -329,7 +362,8 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
          const [carsRes, dealsRes, expRes, docsRes, leadsRes] = await Promise.all([
       supabase
         .from('cars')
-        .select('id, car_code, brand, model, year, registration_year, plate, status, price, cost_price, actual_sold_price')
+                .select('id, car_code, title, brand, model, year, registration_year, plate, status, price, cost_price, actual_sold_price, intake_date, repair_budget, internal_docs')
+
         .order('created_at', { ascending: false }),
       supabase.from('sales_deals').select('*').order('created_at', { ascending: false }),
       supabase.from('office_expenses').select('*').order('created_at', { ascending: false }),
@@ -582,21 +616,69 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     }
   }
 
+   async function syncCarStockByDealStatus(
+    carCode: string | null | undefined,
+    status: DealStatus,
+    soldPrice?: number
+  ) {
+    if (!supabase || !carCode) return;
+    const cleanCode = carCode.trim().toUpperCase();
+    if (!cleanCode) return;
+
+    if (status === 'booked' || status === 'submitted_finance' || status === 'approved') {
+      await supabase.from('cars').update({ status: 'reserved' }).eq('car_code', cleanCode);
+      setCars((prev) =>
+        prev.map((c) =>
+          c.car_code?.trim().toUpperCase() === cleanCode ? { ...c, status: 'reserved' } : c
+        )
+      );
+    } else if (status === 'delivered') {
+      const updateObj: Record<string, unknown> = { status: 'sold' };
+      if (soldPrice && soldPrice > 0) updateObj.actual_sold_price = soldPrice;
+      await supabase.from('cars').update(updateObj).eq('car_code', cleanCode);
+      setCars((prev) =>
+        prev.map((c) =>
+          c.car_code?.trim().toUpperCase() === cleanCode
+            ? {
+                ...c,
+                status: 'sold',
+                actual_sold_price: soldPrice && soldPrice > 0 ? soldPrice : c.actual_sold_price,
+              }
+            : c
+        )
+      );
+    } else if (status === 'cancelled') {
+      await supabase.from('cars').update({ status: 'available' }).eq('car_code', cleanCode);
+      setCars((prev) =>
+        prev.map((c) =>
+          c.car_code?.trim().toUpperCase() === cleanCode ? { ...c, status: 'available' } : c
+        )
+      );
+    }
+  }
+
   async function handleAddDeal(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase || !dealCarTitle.trim() || !dealCustomerName.trim()) return;
+    const cleanCode = dealCarCode.trim().toUpperCase() || null;
+    const sellPriceNum = Number(dealPrice) || 0;
     const { data } = await supabase
       .from('sales_deals')
       .insert({
-        car_code: dealCarCode.trim().toUpperCase() || null,
+        car_code: cleanCode,
         car_title: dealCarTitle.trim(),
-        selling_price: Number(dealPrice) || 0,
+        selling_price: sellPriceNum,
         down_payment: Number(dealDown) || 0,
+        booking_fee: Number(dealBookingFee) || 0,
+        booking_status: dealBookingStatus || 'รับจองแล้ว',
+        finance_amount: Number(dealFinanceAmount) || 0,
+        sub_down: Number(dealSubDown) || 0,
+        finance_com: Number(dealFinanceCom) || 0,
         finance_bank: dealBank,
         customer_name: dealCustomerName.trim(),
         customer_phone: dealCustomerPhone.trim() || '-',
         sales_person: dealSalesPerson,
-        contact_channel: dealChannel || 'Facebook', // 👈 เพิ่มบรรทัดนี้
+        contact_channel: dealChannel || 'Facebook',
         deal_status: 'booked',
         note: dealNote.trim() || null,
       })
@@ -604,22 +686,105 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       .single();
     if (data) {
       setDeals((prev) => [data as SalesDeal, ...prev]);
+      await syncCarStockByDealStatus(cleanCode, 'booked');
       setDealCarCode('');
       setDealCarTitle('');
       setDealPrice('');
       setDealDown('');
+      setDealBookingFee('');
+      setDealBookingStatus('รับจองแล้ว');
+      setDealFinanceAmount('');
+      setDealSubDown('');
+      setDealFinanceCom('');
       setDealCustomerName('');
       setDealCustomerPhone('');
       setDealNote('');
       setDealChannel('Facebook');
-
     }
   }
 
   async function handleUpdateDealStatus(id: string, status: DealStatus) {
-    setDeals((prev) => prev.map((d) => (d.id === id ? { ...d, deal_status: status } : d)));
-    if (supabase) await supabase.from('sales_deals').update({ deal_status: status }).eq('id', id);
+    const targetDeal = deals.find((d) => d.id === id);
+    const updatePayload: Record<string, unknown> = { deal_status: status };
+
+    if (status === 'delivered') {
+      const defaultDate = targetDeal?.delivery_date || new Date().toISOString().split('T')[0];
+      const inputDate = window.prompt('ระบุวันที่ส่งมอบรถจริง (ปี ค.ศ.-เดือน-วัน เช่น 2026-12-24):', defaultDate);
+      if (inputDate === null) return;
+      updatePayload.delivery_date = inputDate.trim() || defaultDate;
+    }
+
+    setDeals((prev) =>
+      prev.map((d) =>
+        d.id === id
+          ? {
+              ...d,
+              deal_status: status,
+              delivery_date: (updatePayload.delivery_date as string) ?? d.delivery_date,
+            }
+          : d
+      )
+    );
+    if (supabase) {
+      await supabase.from('sales_deals').update(updatePayload).eq('id', id);
+    }
+    if (targetDeal?.car_code) {
+      await syncCarStockByDealStatus(
+        targetDeal.car_code,
+        status,
+        Number(targetDeal.selling_price) || 0
+      );
+    }
   }
+
+  async function handleUpdateDealBookingStatus(id: string, bookingStatus: string) {
+    setDeals((prev) =>
+      prev.map((d) => (d.id === id ? { ...d, booking_status: bookingStatus } : d))
+    );
+    if (supabase) {
+      await supabase.from('sales_deals').update({ booking_status: bookingStatus }).eq('id', id);
+    }
+  }
+  async function handleToggleDealChecklist(
+    id: string,
+    field: 'is_transferred' | 'is_finance_paid' | 'is_com_paid',
+    currentVal: boolean
+  ) {
+    const nextVal = !currentVal;
+    setDeals((prev) =>
+      prev.map((d) => (d.id === id ? { ...d, [field]: nextVal } : d))
+    );
+    if (supabase) {
+      await supabase.from('sales_deals').update({ [field]: nextVal }).eq('id', id);
+    }
+  }
+  function handleSendDealToQuotation(deal: SalesDeal) {
+    setQtCarCode(deal.car_code || '');
+    setQtCarTitle(deal.car_title || '');
+    setQtCustomerName(deal.customer_name || '');
+    setQtPhone(deal.customer_phone && deal.customer_phone !== '-' ? deal.customer_phone : '');
+    if (deal.finance_bank) setQtBank(deal.finance_bank);
+    setQtPrice(deal.selling_price ? String(deal.selling_price) : '');
+    setQtDown(deal.down_payment ? String(deal.down_payment) : '');
+    if (deal.booking_fee && Number(deal.booking_fee) > 0) {
+      setQtBookingDeposit(String(deal.booking_fee));
+    }
+    setQtPurchaseType(deal.finance_bank === 'ซื้อเงินสด (Cash)' ? 'cash_no_vat' : 'finance');
+    setActiveTab('quotation');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function handleSendDealToVat(deal: SalesDeal) {
+    setVatCarCode(deal.car_code || '');
+    setVatCarTitle(deal.car_title || '');
+    setVatCustomerName(deal.customer_name || '');
+    setVatPhone(deal.customer_phone && deal.customer_phone !== '-' ? deal.customer_phone : '');
+    setVatGrandTotal(deal.selling_price ? String(deal.selling_price) : '');
+    setVatMode('included');
+    setActiveTab('vat');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
 
   async function handleDeleteDeal(id: string) {
     if (!window.confirm('ยืนยันลบเคสลูกค้านี้ใช่หรือไม่?')) return;
@@ -1144,17 +1309,17 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           </div>
 
           <nav className="flex flex-col gap-1.5 text-xs font-extrabold">
-            {currentUser.role === 'owner' && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('profit')}
-                className={`w-full text-left px-3.5 py-3 rounded-xl transition cursor-pointer ${
-                  activeTab === 'profit' ? 'bg-amber-300 text-purple-950' : 'text-purple-100 hover:bg-purple-900'
-                }`}
-              >
-                1. สต๊อกรถ & ต้นทุน-กำไร
-              </button>
-            )}
+                        <button
+              type="button"
+              onClick={() => setActiveTab('profit')}
+              className={`w-full text-left px-3.5 py-3 rounded-xl transition cursor-pointer ${
+                activeTab === 'profit' ? 'bg-amber-300 text-purple-950' : 'text-purple-100 hover:bg-purple-900'
+              }`}
+            >
+              {currentUser.role === 'owner' ? '1. สต๊อกรถ & ต้นทุน-กำไร' : '1. สต๊อกรถ & เอกสาร'}
+            </button>
+
+
             <button
               type="button"
               onClick={() => setActiveTab('crm')}
@@ -1257,8 +1422,11 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
             <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6 print:hidden">
 
 
-        {activeTab === 'profit' && currentUser.role === 'owner' && (
+               {activeTab === 'profit' && (
+
           <section className="space-y-5">
+                        {currentUser.role === 'owner' && (
+
             <form
               onSubmit={handleSaveProfitCar}
               className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4"
@@ -1342,60 +1510,307 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                 </button>
               </div>
             </form>
+            )}
 
+            {(() => {
 
-            <div className="bg-white rounded-3xl border border-slate-200 p-5 overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-purple-950 text-white">
-                    <th className="p-3 rounded-tl-xl">รหัส / รถยนต์</th>
-                    <th className="p-3">ราคาตั้งหน้าร้าน</th>
-                    <th className="p-3">ราคาขายจริง</th>
-                    <th className="p-3">ทุนรับเข้า</th>
-                    <th className="p-3">ค่าเก็บงานรวม</th>
-                    <th className="p-3">ต้นทุนสุทธิ</th>
-                    <th className="p-3 rounded-tr-xl">กำไรสุทธิจริง</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {cars.map((car) => {
-                    const codeKey = car.car_code?.trim().toUpperCase() || '';
-                    const repairCost = codeKey ? approvedExpenseByCar[codeKey] || 0 : 0;
-                    const baseCost = Number(car.cost_price) || 0;
-                    const totalCost = baseCost + repairCost;
-                    const listPrice = Number(car.price) || 0;
-                    const realSold = Number(car.actual_sold_price) || listPrice;
-                    const profit = realSold - totalCost;
-                    return (
-                      <tr
-                        key={car.id}
-                        onClick={() => car.car_code && handleSelectProfitCarByCode(car.car_code)}
-                        className="hover:bg-purple-50 cursor-pointer"
-                      >
-                        <td className="p-3">
-                          <p className="font-extrabold text-purple-950">
-                            {car.car_code ? `[${car.car_code}] ` : ''}
-                            {car.brand} {car.model} ปี {car.year}
+              const isOwner = currentUser.role === 'owner';
+              const normalizeStatus = (st?: string | null): 'available' | 'reserved' | 'sold' => {
+                const s = String(st || '').trim().toLowerCase();
+                if (s === 'sold' || s === 'ขายแล้ว') return 'sold';
+                if (s === 'reserved' || s === 'จองแล้ว' || s === 'ติดจอง') return 'reserved';
+                return 'available';
+              };
+
+              const getDaysInStock = (intakeDate?: string | null) => {
+                if (!intakeDate) return 0;
+                const start = new Date(intakeDate);
+                if (Number.isNaN(start.getTime())) return 0;
+                const diff = Date.now() - start.getTime();
+                return Math.max(0, Math.floor(diff / (1000 * 60 * 60 * 24)));
+
+              };
+
+              const activeCars = cars.filter((c) => normalizeStatus(c.status) !== 'sold');
+              const soldCars = cars.filter((c) => normalizeStatus(c.status) === 'sold');
+
+              const totalSunkCapital = activeCars.reduce((sum, c) => {
+                const codeKey = c.car_code?.trim().toUpperCase() || '';
+                const repair = codeKey ? approvedExpenseByCar[codeKey] || 0 : 0;
+                return sum + (Number(c.cost_price) || 0) + repair;
+              }, 0);
+
+              const totalRealizedProfit = soldCars.reduce((sum, c) => {
+                const base = Number(c.cost_price) || 0;
+                if (base <= 0) return sum;
+                const codeKey = c.car_code?.trim().toUpperCase() || '';
+                const repair = codeKey ? approvedExpenseByCar[codeKey] || 0 : 0;
+                const soldPrice = Number(c.actual_sold_price) || Number(c.price) || 0;
+                return sum + (soldPrice - (base + repair));
+              }, 0);
+
+              const filteredStock = cars.filter((c) => {
+                const st = normalizeStatus(c.status);
+                if (stockStatusFilter !== 'all' && st !== stockStatusFilter) return false;
+                const q = stockSearch.trim().toLowerCase();
+                if (!q) return true;
+                const hay = [c.car_code, c.title, c.brand, c.model, c.plate, String(c.year || '')]
+                  .filter(Boolean)
+                  .join(' ')
+                  .toLowerCase();
+                return hay.includes(q);
+              });
+
+              const handleExportStockCSV = () => {
+                const headers = isOwner
+                  ? ['รหัสรถ', 'รุ่นรถ', 'ทะเบียน', 'สถานะ', 'ค้างสต๊อก(วัน)', 'ราคาตั้งขาย', 'ราคาขายจริง', 'ทุนรับเข้า', 'ค่าเก็บงาน', 'กำไรสุทธิ']
+                  : ['รหัสรถ', 'รุ่นรถ', 'ทะเบียน', 'สถานะ', 'ค้างสต๊อก(วัน)', 'ราคาตั้งขาย'];
+                const rows = filteredStock.map((c) => {
+                  const st = normalizeStatus(c.status);
+                  const stLabel = st === 'sold' ? 'ขายแล้ว' : st === 'reserved' ? 'ติดจอง' : 'พร้อมขาย';
+                  const days = getDaysInStock(c.intake_date);
+                  const codeKey = c.car_code?.trim().toUpperCase() || '';
+                  const repair = codeKey ? approvedExpenseByCar[codeKey] || 0 : 0;
+                  const base = Number(c.cost_price) || 0;
+                  const soldPrice = Number(c.actual_sold_price) || Number(c.price) || 0;
+                  const profit = base > 0 ? soldPrice - (base + repair) : 0;
+                  const carName = c.title || `${c.brand} ${c.model} ปี ${c.year}`;
+                  return isOwner
+                    ? [c.car_code || '', carName, c.plate || '', stLabel, days, Number(c.price) || 0, soldPrice, base, repair, profit]
+                    : [c.car_code || '', carName, c.plate || '', stLabel, days, Number(c.price) || 0];
+                });
+                const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+                const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n');
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.setAttribute('download', `สต๊อกรถ_มธุรส_${new Date().toISOString().slice(0, 10)}.csv`);
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                              };
+
+                              return (
+                <div className="space-y-4">
+                  {/* แถบสรุปยอด 2 กลุ่มด้านบน */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="rounded-2xl border border-purple-200 bg-purple-50/70 p-4 flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-extrabold text-purple-900">
+                          กลุ่มรถพร้อมขาย / ติดจองในสต๊อก
+                        </p>
+                        <p className="text-2xl font-black text-purple-950 mt-1">
+                          {activeCars.length} <span className="text-sm font-bold">คัน</span>
+                        </p>
+                      </div>
+                      {isOwner && (
+                        <div className="text-right">
+                          <p className="text-[11px] font-bold text-slate-500">เงินทุนจมในสต๊อกรวม</p>
+                          <p className="text-lg font-black text-amber-700">
+                            {formatBaht(totalSunkCapital)} บ.
                           </p>
-                          <p className="text-[11px] text-slate-500">ทะเบียน: {car.plate}</p>
-                        </td>
-                        <td className="p-3 text-slate-600">{formatBaht(listPrice)} บ.</td>
-                        <td className="p-3 font-extrabold text-blue-900">{formatBaht(realSold)} บ.</td>
-                        <td className="p-3">{formatBaht(baseCost)} บ.</td>
-                        <td className="p-3 text-amber-700 font-semibold">+{formatBaht(repairCost)} บ.</td>
-                        <td className="p-3 font-bold">{formatBaht(totalCost)} บ.</td>
-                        <td className="p-3">
-                          <span className={`font-extrabold ${profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                            {profit >= 0 ? '+' : ''}
-                            {formatBaht(profit)} บ.
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-extrabold text-emerald-900">
+                          กลุ่มรถที่ขายแล้ว (ปล่อยรถสำเร็จ)
+                        </p>
+                        <p className="text-2xl font-black text-emerald-950 mt-1">
+                          {soldCars.length} <span className="text-sm font-bold">คัน</span>
+                        </p>
+                      </div>
+                      {isOwner && (
+                        <div className="text-right">
+                          <p className="text-[11px] font-bold text-slate-500">กำไรสุทธิที่รับรู้จริงรวม</p>
+                          <p className={`text-lg font-black ${totalRealizedProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                            {totalRealizedProfit >= 0 ? '+' : ''}{formatBaht(totalRealizedProfit)} บ.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* แถบค้นหา + ตัวกรองสถานะ + Export CSV */}
+                  <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { id: 'all', label: `ทั้งหมด (${cars.length})` },
+                            { id: 'available', label: 'พร้อมขาย' },
+                            { id: 'reserved', label: 'ติดจอง' },
+                            { id: 'sold', label: 'ขายแล้ว' },
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setStockStatusFilter(tab.id)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                              stockStatusFilter === tab.id
+                                ? 'bg-purple-900 text-white border-purple-900'
+                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={stockSearch}
+                          onChange={(e) => setStockSearch(e.target.value)}
+                          placeholder="ค้นหารหัสรถ, รุ่น, ทะเบียน..."
+                          className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs w-full sm:w-60"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleExportStockCSV}
+                          className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shrink-0"
+                        >
+                          Export Excel (.csv)
+                        </button>
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-purple-950 text-white">
+                            <th className="p-3 rounded-tl-xl">รหัส / รถยนต์</th>
+                            <th className="p-3 text-center">สถานะ</th>
+                            <th className="p-3 text-center">ค้างสต๊อก</th>
+                            <th className="p-3 text-right">ราคาตั้งขาย</th>
+                            {isOwner && (
+                              <>
+                                <th className="p-3 text-right">ราคาขายจริง</th>
+                                <th className="p-3 text-right">ทุนรับเข้า</th>
+                                <th className="p-3 text-right">ค่าเก็บงาน</th>
+                                <th className="p-3 text-right">กำไรสุทธิ</th>
+                              </>
+                            )}
+                            <th className="p-3 rounded-tr-xl text-center">เอกสารรถ</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {filteredStock.map((car) => {
+                            const st = normalizeStatus(car.status);
+                            const days = getDaysInStock(car.intake_date);
+                            const codeKey = car.car_code?.trim().toUpperCase() || '';
+                            const repairCost = codeKey ? approvedExpenseByCar[codeKey] || 0 : 0;
+                            const baseCost = Number(car.cost_price) || 0;
+                                                        const budgetLimit = Number(car.repair_budget) || 0;
+                            const isOverBudget = budgetLimit > 0 && repairCost > budgetLimit;
+
+                            const totalCost = baseCost + repairCost;
+                            const listPrice = Number(car.price) || 0;
+                            const realSold = Number(car.actual_sold_price) || listPrice;
+                            const profit = realSold - totalCost;
+                            const docCount = Array.isArray(car.internal_docs) ? car.internal_docs.length : 0;
+                            return (
+                              <tr
+                                key={car.id}
+                                onClick={() => {
+                                  if (isOwner && car.car_code) {
+                                    handleSelectProfitCarByCode(car.car_code);
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }
+                                }}
+                                className={`hover:bg-purple-50/70 ${isOwner ? 'cursor-pointer' : ''}`}
+                              >
+                                <td className="p-3">
+                                  <p className="font-extrabold text-purple-950">
+                                    {car.car_code ? `[${car.car_code}] ` : ''}
+                                    {car.title || `${car.brand} ${car.model} ปี ${car.year}`}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500">ทะเบียน: {car.plate || '-'}</p>
+                                </td>
+                                <td className="p-3 text-center">
+                                  <span
+                                    className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                                      st === 'sold'
+                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                        : st === 'reserved'
+                                        ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                        : 'bg-sky-100 text-sky-800 border-sky-300'
+                                    }`}
+                                  >
+                                    {st === 'sold' ? 'ขายแล้ว' : st === 'reserved' ? 'ติดจอง' : 'พร้อมขาย'}
+                                  </span>
+                                </td>
+                                <td className="p-3 text-center font-bold">
+                                  <span className={days >= 60 ? 'text-rose-600' : 'text-slate-700'}>
+                                    {days} วัน
+                                  </span>
+                                </td>
+                                <td className="p-3 text-right text-slate-700 font-semibold">
+                                  {formatBaht(listPrice)} บ.
+                                </td>
+                                {isOwner && (
+                                  <>
+                                    <td className="p-3 text-right font-extrabold text-blue-900">
+                                      {formatBaht(realSold)} บ.
+                                    </td>
+                                    <td className="p-3 text-right">
+                                      {baseCost > 0 ? `${formatBaht(baseCost)} บ.` : <span className="text-slate-400">-</span>}
+                                    </td>
+                                                                        <td className={`p-3 text-right font-semibold ${isOverBudget ? 'bg-rose-50 text-rose-700' : 'text-amber-700'}`}>
+                                      <div>+{formatBaht(repairCost)} บ.</div>
+                                      {budgetLimit > 0 && (
+                                        <div className="text-[10px] text-slate-500">งบ: {formatBaht(budgetLimit)} บ.</div>
+                                      )}
+                                      {isOverBudget && (
+                                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold">
+                                          ⚠️ เกินงบ +{formatBaht(repairCost - budgetLimit)}
+                                        </span>
+                                      )}
+                                    </td>
+
+                                    <td className="p-3 text-right">
+                                      {baseCost <= 0 ? (
+                                        <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
+                                          รอลงทุน
+                                        </span>
+                                      ) : (
+                                        <span className={`font-extrabold ${profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                                          {profit >= 0 ? '+' : ''}
+                                          {formatBaht(profit)} บ.
+                                        </span>
+                                      )}
+                                    </td>
+                                  </>
+                                )}
+                                <td className="p-3 text-center" onClick={(e) => e.stopPropagation()}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setViewingDocsCar(car)}
+                                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition ${
+                                      docCount > 0
+                                        ? 'bg-indigo-100 hover:bg-indigo-200 text-indigo-900'
+                                        : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                                    }`}
+                                  >
+                                    📁 {docCount > 0 ? `ดูเอกสาร (${docCount})` : 'ไม่มีเอกสาร'}
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              );
+})()}
+
+
           </section>
         )}
 
@@ -1504,7 +1919,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                     ))}
                   </select>
                 </div>
-                <div className="space-y-1">
+                               <div className="space-y-1">
                   <label className="font-bold text-slate-700">ราคาขาย / เงินดาวน์ (บาท)</label>
                   <div className="flex gap-2">
                     <input
@@ -1523,6 +1938,57 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                     />
                   </div>
                 </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">เงินจอง / สถานะเงินจอง</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      value={dealBookingFee}
+                      onChange={(e) => setDealBookingFee(e.target.value)}
+                      placeholder="เงินจอง (บาท)"
+                      className="w-1/2 px-3 py-2.5 rounded-xl border border-slate-300"
+                    />
+                    <select
+                      value={dealBookingStatus}
+                      onChange={(e) => setDealBookingStatus(e.target.value)}
+                      className="w-1/2 px-2 py-2.5 rounded-xl border border-slate-300 bg-white font-bold"
+                    >
+                      <option value="รับจองแล้ว">รับจองแล้ว</option>
+                      <option value="คืนจอง">คืนจอง</option>
+                      <option value="ยึดจอง">ยึดจอง</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">ยอดจัดไฟแนนซ์ (บาท)</label>
+                  <input
+                    type="number"
+                    value={dealFinanceAmount}
+                    onChange={(e) => setDealFinanceAmount(e.target.value)}
+                    placeholder="ยอดจัดไฟแนนซ์"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="font-bold text-slate-700">ซับดาวน์ (หัก) / ค่าคอมฯ ไฟแนนซ์รับ (บาท)</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      value={dealSubDown}
+                      onChange={(e) => setDealSubDown(e.target.value)}
+                      placeholder="ซับดาวน์ / ค่าใช้จ่ายหัก"
+                      className="w-1/2 px-3 py-2.5 rounded-xl border border-slate-300"
+                    />
+                    <input
+                      type="number"
+                      value={dealFinanceCom}
+                      onChange={(e) => setDealFinanceCom(e.target.value)}
+                      placeholder="ค่าคอมฯ ไฟแนนซ์รับ"
+                      className="w-1/2 px-3 py-2.5 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                </div>
+
               </div>
               <div className="flex flex-col sm:flex-row gap-3">
                 <input
@@ -1565,14 +2031,18 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                   )}
                 </div>
               </div>
-
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {deals
                   .filter((d) => (dealFilter === 'all' ? true : d.deal_status === dealFilter))
                   .map((deal) => {
                     const st = DEAL_STATUS_MAP[deal.deal_status] || DEAL_STATUS_MAP.booked;
+                    const matchedCar = deal.car_code
+                      ? cars.find((c) => c.car_code?.trim().toUpperCase() === deal.car_code?.trim().toUpperCase())
+                      : null;
+                    const docCount = Array.isArray(matchedCar?.internal_docs) ? matchedCar.internal_docs.length : 0;
+
                     return (
-                      <div key={deal.id} className="rounded-2xl border border-purple-200 bg-purple-50/30 p-4 space-y-2">
+                      <div key={deal.id} className="rounded-2xl border border-purple-200 bg-purple-50/30 p-4 space-y-2.5">
                         <div className="flex items-start justify-between gap-2">
                           <p className="text-sm font-extrabold text-purple-950">
                             {deal.car_code ? `[${deal.car_code}] ` : ''}
@@ -1582,31 +2052,45 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                             {st.label}
                           </span>
                         </div>
+
                         <div className="bg-white rounded-xl p-3 border border-purple-100 text-xs space-y-1">
                           <p>
                             <strong>ลูกค้า:</strong> {deal.customer_name} ({deal.customer_phone})
+                            {deal.contact_channel && (
+                              <span className="ml-2 px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
+                                {deal.contact_channel}
+                              </span>
+                            )}
                           </p>
                           <p>
-                            <strong>ราคา:</strong> {formatBaht(deal.selling_price)} บ. •{' '}
+                            <strong>ราคาขาย:</strong> {formatBaht(deal.selling_price)} บ. •{' '}
                             <strong>ดาวน์:</strong> {formatBaht(deal.down_payment)} บ.
                           </p>
-                          <p>
-                            {deal.contact_channel && (
-  <span className="ml-2 px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[11px] font-bold">
-    ช่องทาง: {deal.contact_channel}
-  </span>
-)}
-
-                            <strong>ไฟแนนซ์:</strong> {deal.finance_bank || '-'} • <strong>เซลส์:</strong>{' '}
-                            {deal.sales_person}
+                          <p className="text-slate-700">
+                            <strong>เงินจอง:</strong> {formatBaht(deal.booking_fee || 0)} บ. ({deal.booking_status || 'รับจองแล้ว'})
+                            {Number(deal.finance_amount) > 0 && (
+                              <> • <strong>ยอดจัด:</strong> {formatBaht(deal.finance_amount)} บ.</>
+                            )}
                           </p>
+                          {(Number(deal.sub_down) > 0 || Number(deal.finance_com) > 0) && (
+                            <p className="text-[11px] text-slate-600">
+                              ซับดาวน์หัก: {formatBaht(deal.sub_down || 0)} บ. • ค่าคอมฯ ไฟแนนซ์: +{formatBaht(deal.finance_com || 0)} บ.
+                            </p>
+                          )}
+                          <p>
+                            <strong>ไฟแนนซ์:</strong> {deal.finance_bank || '-'} • <strong>เซลส์:</strong> {deal.sales_person}
+                          </p>
+                          {deal.delivery_date && (
+                            <p className="text-emerald-700 font-bold">✓ วันที่ส่งมอบจริง: {deal.delivery_date}</p>
+                          )}
                           {deal.note && <p className="text-slate-600">หมายเหตุ: {deal.note}</p>}
                         </div>
-                        <div className="flex items-center gap-2 print:hidden">
+
+                        <div className="flex flex-wrap items-center gap-1.5 print:hidden">
                           <select
                             value={deal.deal_status}
                             onChange={(e) => handleUpdateDealStatus(deal.id, e.target.value as DealStatus)}
-                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold"
+                            className="flex-1 min-w-[145px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold"
                           >
                             <option value="booked">1. จองรถแล้ว</option>
                             <option value="submitted_finance">2. ยื่นไฟแนนซ์แล้ว</option>
@@ -1614,93 +2098,197 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                             <option value="delivered">4. ส่งมอบรถเรียบร้อย</option>
                             <option value="cancelled">ยกเลิกเคส / คืนจอง</option>
                           </select>
+
+                          <select
+                            value={deal.booking_status || 'รับจองแล้ว'}
+                            onChange={(e) => handleUpdateDealBookingStatus(deal.id, e.target.value)}
+                            className="px-2 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold"
+                          >
+                            <option value="รับจองแล้ว">รับจองแล้ว</option>
+                            <option value="คืนจอง">คืนจอง</option>
+                            <option value="ยึดจอง">ยึดจอง</option>
+                          </select>
+
+                          {matchedCar && (
+                            <button
+                              type="button"
+                              onClick={() => setViewingDocsCar(matchedCar)}
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${
+                                docCount > 0
+                                  ? 'bg-indigo-100 hover:bg-indigo-200 text-indigo-900'
+                                  : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                              }`}
+                            >
+                              📁 เอกสาร ({docCount})
+                            </button>
+                          )}
                           <button
                             type="button"
+                            onClick={() => handleSendDealToQuotation(deal)}
+                            className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-extrabold cursor-pointer"
+                          >
+                            📄 ทำใบเสนอราคา
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSendDealToVat(deal)}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-xs font-extrabold cursor-pointer"
+                          >
+                            🧾 ออกใบกำกับภาษี
+                          </button>
+
+                                                    <button
+                            type="button"
                             onClick={() => handleDeleteDeal(deal.id)}
-                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
                           >
                             ลบ
                           </button>
+
                         </div>
                       </div>
                     );
                   })}
-                  </div>
+              </div>
+
                   </div>
                    </section>
                    )}
                 
 
-{/* ==================== หัวข้อ 2.1 สรุปข้อมูลการปล่อยรถ ==================== */}
+{/* ==================== หัวข้อ 2.1 สรุปข้อมูลการปล่อยรถ (เวอร์ชันละเอียด Q1-Q4 / YoY) ==================== */}
 {activeTab === 'sales_summary' && (() => {
-  const availableMonths = Array.from(
-    new Set(
-      deals
-        .map((d) => (d.created_at ? String(d.created_at).slice(0, 7) : ''))
-        .filter(Boolean)
-    )
+  const isOwner = currentUser.role === 'owner';
+  const getDealDateStr = (d: SalesDeal) => d.delivery_date || (d.created_at ? String(d.created_at).slice(0, 10) : '');
+
+  const availableYears = Array.from(
+    new Set(deals.map((d) => getDealDateStr(d).slice(0, 4)).filter((y) => y.length === 4))
   ).sort((a, b) => b.localeCompare(a));
 
-  const formatMonthThai = (ym: string) => {
-    const [y, m] = ym.split('-');
-    const months = [
-      'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
-      'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
-    ];
-    const mIdx = Number(m) - 1;
-    return `${months[mIdx] || m} ${Number(y) + 543}`;
+  const formatMonthThai = (m: string) => {
+    const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    return months[Number(m) - 1] || m;
   };
 
-  const dealsInSelectedMonth = deals.filter((d) => {
-    if (salesMonthFilter === 'all') return true;
-    return String(d.created_at || '').startsWith(salesMonthFilter);
+  const getQuarter = (monthStr: string) => {
+    const m = Number(monthStr);
+    if (m >= 1 && m <= 3) return 'Q1';
+    if (m >= 4 && m <= 6) return 'Q2';
+    if (m >= 7 && m <= 9) return 'Q3';
+    if (m >= 10 && m <= 12) return 'Q4';
+    return '';
+  };
+
+  const matchYearAndPeriod = (d: SalesDeal, yearVal: string, periodVal: string) => {
+    const ds = getDealDateStr(d);
+    if (!ds) return yearVal === 'all' && periodVal === 'all';
+    const y = ds.slice(0, 4);
+    const m = ds.slice(5, 7);
+    if (yearVal !== 'all' && y !== yearVal) return false;
+    if (periodVal === 'all') return true;
+    if (['Q1', 'Q2', 'Q3', 'Q4'].includes(periodVal)) return getQuarter(m) === periodVal;
+    return m === periodVal;
+  };
+
+  const calcMetrics = (list: SalesDeal[]) => {
+    const delivered = list.filter((d) => d.deal_status === 'delivered');
+    const activeCount = list.filter((d) => ['booked', 'submitted_finance', 'approved'].includes(d.deal_status)).length;
+    const totalSales = delivered.reduce((s, d) => s + (Number(d.selling_price) || 0), 0);
+    const totalDown = delivered.reduce((s, d) => s + (Number(d.down_payment) || 0), 0);
+
+    const netCashIn = delivered.reduce((s, d) => {
+      const cashPart = (Number(d.down_payment) || 0) + (Number(d.finance_amount) || 0) + (Number(d.finance_com) || 0) - (Number(d.sub_down) || 0);
+      return s + (cashPart > 0 ? cashPart : Number(d.selling_price) || 0);
+    }, 0);
+
+    const netProfit = delivered.reduce((s, d) => {
+      const codeKey = d.car_code?.trim().toUpperCase() || '';
+      const matchedCar = codeKey ? cars.find((c) => c.car_code?.trim().toUpperCase() === codeKey) : null;
+      const baseCost = Number(matchedCar?.cost_price) || 0;
+      const repairCost = codeKey ? approvedExpenseByCar[codeKey] || 0 : 0;
+      const soldPrice = Number(d.selling_price) || Number(matchedCar?.actual_sold_price) || 0;
+      const extraNet = (Number(d.finance_com) || 0) - (Number(d.sub_down) || 0);
+      return s + (soldPrice - baseCost - repairCost + extraNet);
+    }, 0);
+
+    return { delivered, activeCount, totalSales, totalDown, netCashIn, netProfit };
+  };
+
+  const dealsInPeriod = deals.filter((d) => matchYearAndPeriod(d, salesYearFilter, salesPeriodFilter));
+  const currentStats = calcMetrics(dealsInPeriod);
+
+  const getPrevFilter = (): { year: string; period: string } | null => {
+    if (salesYearFilter === 'all') return null;
+    const yNum = Number(salesYearFilter);
+    if (salesPeriodFilter === 'all') return { year: String(yNum - 1), period: 'all' };
+    if (salesPeriodFilter === 'Q1') return { year: String(yNum - 1), period: 'Q4' };
+    if (salesPeriodFilter === 'Q2') return { year: salesYearFilter, period: 'Q1' };
+    if (salesPeriodFilter === 'Q3') return { year: salesYearFilter, period: 'Q2' };
+    if (salesPeriodFilter === 'Q4') return { year: salesYearFilter, period: 'Q3' };
+    const mNum = Number(salesPeriodFilter);
+    if (mNum === 1) return { year: String(yNum - 1), period: '12' };
+    return { year: salesYearFilter, period: String(mNum - 1).padStart(2, '0') };
+  };
+
+  const prevFilter = comparePrevPeriod ? getPrevFilter() : null;
+  const prevStats = prevFilter ? calcMetrics(deals.filter((d) => matchYearAndPeriod(d, prevFilter.year, prevFilter.period))) : null;
+
+  const calcGrowthPct = (curr: number, prev: number) => {
+    if (!prev || prev === 0) return curr > 0 ? 100 : 0;
+    return Math.round(((curr - prev) / Math.abs(prev)) * 100);
+  };
+    // === เฟส 3: คำนวณค่าใช้จ่ายส่วนกลาง, ผลงานรายเซลส์ และช่องทางลูกค้า (Marketing ROI) ===
+  const getDealProfit = (d: SalesDeal) => {
+    const codeKey = d.car_code?.trim().toUpperCase() || '';
+    const matchedCar = codeKey ? cars.find((c) => c.car_code?.trim().toUpperCase() === codeKey) : null;
+    const baseCost = Number(matchedCar?.cost_price) || 0;
+    const repairCost = codeKey ? approvedExpenseByCar[codeKey] || 0 : 0;
+    const soldPrice = Number(d.selling_price) || Number(matchedCar?.actual_sold_price) || 0;
+    const extraNet = (Number(d.finance_com) || 0) - (Number(d.sub_down) || 0);
+    return soldPrice - baseCost - repairCost + extraNet;
+  };
+
+  // ค่าใช้จ่ายส่วนกลางในหน้า 3 (รายการที่อนุมัติแล้ว และไม่ได้ผูกกับรหัสรถคันใด)
+  const overheadExpenses = expenses.filter((ex) => {
+    if (ex.approval_status !== 'approved' || (ex.car_code && ex.car_code.trim() !== '')) return false;
+    const ds = ex.expense_date || '';
+    if (!ds) return salesYearFilter === 'all' && salesPeriodFilter === 'all';
+    const y = ds.slice(0, 4);
+    const m = ds.slice(5, 7);
+    if (salesYearFilter !== 'all' && y !== salesYearFilter) return false;
+    if (salesPeriodFilter === 'all') return true;
+    if (['Q1', 'Q2', 'Q3', 'Q4'].includes(salesPeriodFilter)) return getQuarter(m) === salesPeriodFilter;
+    return m === salesPeriodFilter;
   });
+  const totalOverheadCost = overheadExpenses.reduce((s, ex) => s + (Number(ex.amount) || 0), 0);
+  const companyNetProfit = currentStats.netProfit - totalOverheadCost;
 
-  const deliveredDeals = dealsInSelectedMonth.filter((d) => d.deal_status === 'delivered');
-  const activeDealsCount = dealsInSelectedMonth.filter((d) =>
-    ['booked', 'submitted_finance', 'approved'].includes(d.deal_status)
-  ).length;
-  const totalDeliveredAmount = deliveredDeals.reduce(
-    (sum, d) => sum + (Number(d.selling_price) || 0),
-    0
-  );
-  const totalDownPayment = deliveredDeals.reduce(
-    (sum, d) => sum + (Number(d.down_payment) || 0),
-    0
-  );
-
-  const salesSummary = deliveredDeals.reduce<Record<string, { count: number; total: number }>>(
+  // สรุปผลงานรายเซลส์ (จำนวนคัน, ยอดขาย, กำไรสุทธิ)
+  const salesPerfMap = currentStats.delivered.reduce<Record<string, { count: number; sales: number; profit: number }>>(
     (acc, d) => {
-      const name = (d.sales_person || 'ไม่ระบุเซลส์').trim();
-      if (!acc[name]) acc[name] = { count: 0, total: 0 };
-      acc[name].count += 1;
-      acc[name].total += Number(d.selling_price) || 0;
+      const sp = (d.sales_person || 'ไม่ระบุเซลส์').trim();
+      if (!acc[sp]) acc[sp] = { count: 0, sales: 0, profit: 0 };
+      acc[sp].count += 1;
+      acc[sp].sales += Number(d.selling_price) || 0;
+      acc[sp].profit += getDealProfit(d);
       return acc;
     },
     {}
   );
-  // ดึงช่องทางการติดต่อจากหน้า 2.2 (เทียบเบอร์โทรหรือชื่อลูกค้า)
 
-    const getCustomerChannel = (d: SalesDeal) => {
-  if (d.contact_channel) return d.contact_channel;
-
-    const matchedLead = crmLeads.find(
-      (l) =>
-        (l.customer_phone && d.customer_phone && l.customer_phone.trim() === d.customer_phone.trim()) ||
-        (l.customer_name && d.customer_name && l.customer_name.trim() === d.customer_name.trim())
-    );
-    if (matchedLead?.contact_channel) return matchedLead.contact_channel;
-    const noteMatch = String(d.note || '').match(/\[ช่องทาง:\s*([^\]]+)\]/);
-    return noteMatch ? noteMatch[1] : 'ไม่ระบุช่องทาง';
-  };
-
-  // สรุปยอดปล่อยรถแยกตามช่องทางการติดต่อ (เฉพาะส่งมอบสำเร็จ)
-  const channelSummary = deliveredDeals.reduce<Record<string, { count: number; total: number }>>(
+  // วิเคราะห์ช่องทางการตลาด (Marketing ROI)
+  const marketingRoiMap = currentStats.delivered.reduce<Record<string, { count: number; sales: number }>>(
     (acc, d) => {
-      const ch = getCustomerChannel(d);
-      if (!acc[ch]) acc[ch] = { count: 0, total: 0 };
+      const matchedLead = crmLeads.find(
+        (l) =>
+          (l.customer_phone && d.customer_phone && l.customer_phone.trim() === d.customer_phone.trim()) ||
+          (l.customer_name && d.customer_name && l.customer_name.trim() === d.customer_name.trim())
+      );
+      const ch = d.contact_channel || matchedLead?.contact_channel || 'ไม่ระบุช่องทาง';
+      if (!acc[ch]) acc[ch] = { count: 0, sales: 0 };
       acc[ch].count += 1;
-      acc[ch].total += Number(d.selling_price) || 0;
+      acc[ch].sales += Number(d.selling_price) || 0;
       return acc;
     },
     {}
@@ -1710,19 +2298,11 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     new Set(deals.map((d) => (d.sales_person || '').trim()).filter(Boolean))
   );
 
-  const filteredCustomers = dealsInSelectedMonth.filter((d) => {
-    const matchSales =
-      salesPersonFilter === 'all' || (d.sales_person || '').trim() === salesPersonFilter;
+  const filteredCustomers = dealsInPeriod.filter((d) => {
+    const matchSales = salesPersonFilter === 'all' || (d.sales_person || '').trim() === salesPersonFilter;
     const q = customerSearch.trim().toLowerCase();
     if (!q) return matchSales;
-    const searchable = [
-      d.customer_name,
-      d.customer_phone,
-      d.car_code,
-      d.car_title,
-      d.sales_person,
-      d.finance_bank,
-    ]
+    const searchable = [d.customer_name, d.customer_phone, d.car_code, d.car_title, d.sales_person, d.finance_bank]
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
@@ -1731,231 +2311,444 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
 
   const handleExportSalesCSV = () => {
     const headers = [
-      'วันที่บันทึก', 'ชื่อลูกค้า', 'เบอร์โทร', 'รหัสรถ', 'รุ่นรถยนต์',
-      'ราคาขาย (บาท)', 'เงินดาวน์ (บาท)', 'ไฟแนนซ์', 'เซลส์ผู้ดูแล', 'สถานะ', 'หมายเหตุ',
+      'วันที่ส่งมอบ/บันทึก', 'ชื่อลูกค้า', 'เบอร์โทร', 'รหัสรถ', 'รุ่นรถยนต์',
+      'ราคาขาย', 'เงินดาวน์', 'ยอดจัดไฟแนนซ์', 'เงินเข้าบัญชีสุทธิ', 'เซลส์', 'สถานะ', 'โอนเล่ม', 'ไฟแนนซ์โอนครบ', 'จ่ายค่าคอมฯ'
     ];
     const rows = filteredCustomers.map((d) => {
       const st = DEAL_STATUS_MAP[d.deal_status] || DEAL_STATUS_MAP.booked;
-      const dateStr = d.created_at ? new Date(d.created_at).toLocaleDateString('th-TH') : '-';
+      const netCash = (Number(d.down_payment) || 0) + (Number(d.finance_amount) || 0) + (Number(d.finance_com) || 0) - (Number(d.sub_down) || 0);
       return [
-        dateStr, d.customer_name || '', d.customer_phone || '', d.car_code || '',
+        getDealDateStr(d) || '-', d.customer_name || '', d.customer_phone || '', d.car_code || '',
         d.car_title || '', Number(d.selling_price) || 0, Number(d.down_payment) || 0,
-        d.finance_bank || '', d.sales_person || '', st.label, d.note || '',
+        Number(d.finance_amount) || 0, netCash > 0 ? netCash : Number(d.selling_price) || 0,
+        d.sales_person || '', st.label,
+        d.is_transferred ? 'เรียบร้อย' : 'รอดำเนินการ',
+        d.is_finance_paid ? 'ครบแล้ว' : 'รอโอน',
+        d.is_com_paid ? 'จ่ายแล้ว' : 'รอจ่าย'
       ];
     });
-    const escapeCsv = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
-    const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows.map((r) => r.map(escapeCsv).join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `สรุปยอดปล่อยรถลูกค้า_${salesMonthFilter === 'all' ? 'ทั้งหมด' : salesMonthFilter}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const a = document.createElement('a');
+    a.href = url;
+    a.setAttribute('download', `รายงานปล่อยรถ_${salesYearFilter}_${salesPeriodFilter}.csv`);
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
+
+  const renderGrowthBadge = (curr: number, prev?: number) => {
+    if (!prevFilter || prev === undefined) return null;
+    const pct = calcGrowthPct(curr, prev);
+    const isUp = pct >= 0;
+    return (
+      <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isUp ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'}`}>
+        {isUp ? '▲ +' : '▼ '}{pct}% เทียบช่วงก่อน
+      </span>
+    );
+  };
+
   return (
-    <div className="bg-white rounded-3xl border border-purple-200 p-5 sm:p-6 shadow-sm space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
+    <div className="bg-white rounded-3xl border border-purple-200 p-5 sm:p-6 shadow-sm space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <h3 className="text-base sm:text-lg font-extrabold text-purple-950">
-            2.1 สรุปข้อมูลการปล่อยรถ
-            {salesMonthFilter !== 'all' ? ` (${formatMonthThai(salesMonthFilter)})` : ''}
+            2.1 สรุปข้อมูลการปล่อยรถ & ผลประกอบการ (Q1–Q4 / รายปี)
           </h3>
           <p className="text-xs text-slate-500">
-            สรุปยอดจากเคสที่เปลี่ยนสถานะเป็น &ldquo;4. ส่งมอบรถเรียบร้อย&rdquo; และระบบค้นหาประวัติลูกค้า
+            คำนวณจากเคสที่ส่งมอบสำเร็จ • หักต้นทุนรับเข้าและค่าเก็บงานอัตโนมัติ
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <select
+            value={salesYearFilter}
+            onChange={(e) => setSalesYearFilter(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-purple-300 bg-purple-50 text-xs font-extrabold text-purple-950"
+          >
+            <option value="all">ทุกปี (พ.ศ.)</option>
+            {availableYears.map((y) => (
+              <option key={y} value={y}>ปี พ.ศ. {Number(y) + 543}</option>
+            ))}
+          </select>
+
+          <select
+            value={salesPeriodFilter}
+            onChange={(e) => setSalesPeriodFilter(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"
+          >
+            <option value="all">ทั้งปี (ทุกช่วงเวลา)</option>
+            <optgroup label="รายไตรมาส (Q1–Q4)">
+              <option value="Q1">ไตรมาส 1 (Q1: ม.ค.–มี.ค.)</option>
+              <option value="Q2">ไตรมาส 2 (Q2: เม.ย.–มิ.ย.)</option>
+              <option value="Q3">ไตรมาส 3 (Q3: ก.ค.–ก.ย.)</option>
+              <option value="Q4">ไตรมาส 4 (Q4: ต.ค.–ธ.ค.)</option>
+            </optgroup>
+            <optgroup label="รายเดือน">
+              {['01','02','03','04','05','06','07','08','09','10','11','12'].map((m) => (
+                <option key={m} value={m}>เดือน{formatMonthThai(m)}</option>
+              ))}
+            </optgroup>
+          </select>
+
+          <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={comparePrevPeriod}
+              onChange={(e) => setComparePrevPeriod(e.target.checked)}
+              className="accent-purple-900"
+            />
+            เทียบช่วงก่อนหน้า
+          </label>
+
           <button
             type="button"
             onClick={handleExportSalesCSV}
-            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
           >
-            Export Excel (.csv)
+            Export CSV
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="px-3.5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer"
           >
-            พิมพ์รายงาน / PDF
+            พิมพ์ PDF
           </button>
         </div>
       </div>
 
+      {/* การ์ดสรุป 4 ใบ */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
-          <p className="text-xs font-bold text-emerald-700">ปล่อยรถสำเร็จแล้ว</p>
-          <p className="text-2xl font-black text-emerald-900 mt-1">
-            {deliveredDeals.length} <span className="text-sm font-bold">คัน</span>
-          </p>
+          <p className="text-xs font-bold text-emerald-700">ปล่อยรถสำเร็จ (คัน)</p>
+          <p className="text-2xl font-black text-emerald-950 mt-1">{currentStats.delivered.length} คัน</p>
+          {renderGrowthBadge(currentStats.delivered.length, prevStats?.delivered.length)}
         </div>
 
         <div className="rounded-2xl bg-purple-50 border border-purple-200 p-4">
           <p className="text-xs font-bold text-purple-700">ยอดขายปล่อยรถรวม</p>
-          <p className="text-xl sm:text-2xl font-black text-purple-950 mt-1">
-            {formatBaht(totalDeliveredAmount)} <span className="text-xs font-bold">บ.</span>
-          </p>
-        </div>
-
-        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
-          <p className="text-xs font-bold text-amber-700">ยอดเงินดาวน์รับรวม</p>
-          <p className="text-xl sm:text-2xl font-black text-amber-900 mt-1">
-            {formatBaht(totalDownPayment)} <span className="text-xs font-bold">บ.</span>
-          </p>
+          <p className="text-xl font-black text-purple-950 mt-1">{formatBaht(currentStats.totalSales)} บ.</p>
+          {renderGrowthBadge(currentStats.totalSales, prevStats?.totalSales)}
         </div>
 
         <div className="rounded-2xl bg-sky-50 border border-sky-200 p-4">
-          <p className="text-xs font-bold text-sky-700">เคสรอส่งมอบ / จัดไฟแนนซ์</p>
-          <p className="text-2xl font-black text-sky-900 mt-1">
-            {activeDealsCount} <span className="text-sm font-bold">เคส</span>
-          </p>
+          <p className="text-xs font-bold text-sky-700">เงินเข้าบัญชีสุทธิ (Net Cash In)</p>
+          <p className="text-xl font-black text-sky-950 mt-1">{formatBaht(currentStats.netCashIn)} บ.</p>
+          {renderGrowthBadge(currentStats.netCashIn, prevStats?.netCashIn)}
+        </div>
+
+        {isOwner ? (
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
+            <p className="text-xs font-bold text-amber-800">กำไรสุทธิรวม (หลังหักทุน+ซ่อม)</p>
+            <p className={`text-xl font-black mt-1 ${currentStats.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+              {currentStats.netProfit >= 0 ? '+' : ''}{formatBaht(currentStats.netProfit)} บ.
+            </p>
+            {renderGrowthBadge(currentStats.netProfit, prevStats?.netProfit)}
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
+            <p className="text-xs font-bold text-amber-800">เคสรอส่งมอบ / จัดไฟแนนซ์</p>
+            <p className="text-2xl font-black text-amber-950 mt-1">{currentStats.activeCount} เคส</p>
+          </div>
+        )}
+      </div>
+      {/* ตารางเปรียบเทียบ Q1-Q4 และ YoY */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* ตารางสรุปรายไตรมาส Q1-Q4 */}
+        <div className="rounded-2xl border border-slate-200 overflow-hidden">
+          <div className="bg-purple-950 text-white px-4 py-2.5 text-xs font-extrabold">
+            สรุปผลประกอบการรายไตรมาส (Q1–Q4) {salesYearFilter !== 'all' ? `ปี พ.ศ. ${Number(salesYearFilter) + 543}` : '(ทุกปีรวม)'}
+          </div>
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-slate-700 border-b">
+                <th className="p-2.5">ไตรมาส</th>
+                <th className="p-2.5 text-center">จำนวน</th>
+                <th className="p-2.5 text-right">ยอดขาย</th>
+                <th className="p-2.5 text-right">เงินเข้าบัญชี</th>
+                {isOwner && <th className="p-2.5 text-right">กำไรสุทธิ</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {(['Q1', 'Q2', 'Q3', 'Q4'] as const).map((q) => {
+                const qStats = calcMetrics(deals.filter((d) => matchYearAndPeriod(d, salesYearFilter, q)));
+                return (
+                  <tr key={q} className="hover:bg-purple-50/40">
+                    <td className="p-2.5 font-extrabold text-purple-950">{q}</td>
+                    <td className="p-2.5 text-center font-bold">{qStats.delivered.length} คัน</td>
+                    <td className="p-2.5 text-right">{formatBaht(qStats.totalSales)}</td>
+                    <td className="p-2.5 text-right text-sky-800 font-semibold">{formatBaht(qStats.netCashIn)}</td>
+                    {isOwner && (
+                      <td className={`p-2.5 text-right font-extrabold ${qStats.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                        {formatBaht(qStats.netProfit)}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* ตารางเปรียบเทียบรายปี (YoY) */}
+        <div className="rounded-2xl border border-slate-200 overflow-hidden">
+          <div className="bg-slate-900 text-white px-4 py-2.5 text-xs font-extrabold">
+            ตารางเปรียบเทียบรายปี (YoY)
+          </div>
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-slate-700 border-b">
+                <th className="p-2.5">ปี (พ.ศ.)</th>
+                <th className="p-2.5 text-center">จำนวน</th>
+                <th className="p-2.5 text-right">ยอดขาย</th>
+                <th className="p-2.5 text-right">เงินเข้าบัญชี</th>
+                {isOwner && <th className="p-2.5 text-right">กำไรสุทธิ</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {(availableYears.length > 0 ? availableYears.slice(0, 3) : [String(new Date().getFullYear())]).map((yr) => {
+                const yStats = calcMetrics(deals.filter((d) => matchYearAndPeriod(d, yr, 'all')));
+                return (
+                  <tr key={yr} className="hover:bg-slate-50">
+                    <td className="p-2.5 font-extrabold text-slate-900">พ.ศ. {Number(yr) + 543}</td>
+                    <td className="p-2.5 text-center font-bold">{yStats.delivered.length} คัน</td>
+                    <td className="p-2.5 text-right">{formatBaht(yStats.totalSales)}</td>
+                    <td className="p-2.5 text-right text-sky-800 font-semibold">{formatBaht(yStats.netCashIn)}</td>
+                    {isOwner && (
+                      <td className={`p-2.5 text-right font-extrabold ${yStats.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                        {formatBaht(yStats.netProfit)}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {/* === เฟส 3: สรุปกำไรสุทธิบริษัท + ผลงานรายเซลส์ + ช่องทางการตลาด (Marketing ROI) === */}
+      {isOwner && (
+        <div className="rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 to-purple-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-extrabold text-purple-950">
+              สรุปกำไรสุทธิบริษัท (Company Net Profit — หักค่าใช้จ่ายส่วนกลางจากหน้า 3)
+            </p>
+            <p className="text-[11px] text-slate-600 mt-0.5">
+              กำไรขั้นต้นจากการขายรถ ({formatBaht(currentStats.netProfit)} บ.) − ค่าใช้จ่ายส่วนกลางที่ไม่ผูกตัวรถ ({formatBaht(totalOverheadCost)} บ.)
+            </p>
+          </div>
+          <div className="text-left sm:text-right">
+            <p className="text-[11px] font-bold text-slate-500">กำไรสุทธิบริษัทคงเหลือ</p>
+            <p className={`text-2xl font-black ${companyNetProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+              {companyNetProfit >= 0 ? '+' : ''}{formatBaht(companyNetProfit)} บ.
+            </p>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* ตารางสรุปผลงานรายเซลส์ */}
+        <div className="rounded-2xl border border-slate-200 overflow-hidden">
+          <div className="bg-indigo-950 text-white px-4 py-2.5 text-xs font-extrabold">
+            สรุปผลงานรายเซลส์ (จำนวนปล่อยรถ / ยอดขาย / กำไร)
+          </div>
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-slate-700 border-b">
+                <th className="p-2.5">เซลส์ผู้ดูแล</th>
+                <th className="p-2.5 text-center">ปล่อยสำเร็จ</th>
+                <th className="p-2.5 text-right">ยอดขายรวม</th>
+                {isOwner && <th className="p-2.5 text-right">กำไรสุทธิ</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {Object.keys(salesPerfMap).length === 0 ? (
+                <tr>
+                  <td colSpan={isOwner ? 4 : 3} className="p-4 text-center text-slate-400">
+                    ยังไม่มีข้อมูลการส่งมอบในช่วงเวลานี้
+                  </td>
+                </tr>
+              ) : (
+                Object.entries(salesPerfMap)
+                  .sort((a, b) => b[1].count - a[1].count)
+                  .map(([spName, info]) => (
+                    <tr key={spName} className="hover:bg-indigo-50/40">
+                      <td className="p-2.5 font-extrabold text-indigo-950">{spName}</td>
+                      <td className="p-2.5 text-center font-bold">{info.count} คัน</td>
+                      <td className="p-2.5 text-right">{formatBaht(info.sales)} บ.</td>
+                      {isOwner && (
+                        <td className={`p-2.5 text-right font-extrabold ${info.profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                          {formatBaht(info.profit)} บ.
+                        </td>
+                      )}
+                    </tr>
+                  ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* ตารางวิเคราะห์ช่องทางลูกค้า (Marketing ROI) */}
+        <div className="rounded-2xl border border-slate-200 overflow-hidden">
+          <div className="bg-sky-950 text-white px-4 py-2.5 text-xs font-extrabold">
+            วิเคราะห์ช่องทางลูกค้า (Marketing ROI)
+          </div>
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-slate-700 border-b">
+                <th className="p-2.5">ช่องทางการติดต่อ</th>
+                <th className="p-2.5 text-center">ปิดการขาย</th>
+                <th className="p-2.5 text-center">สัดส่วน</th>
+                <th className="p-2.5 text-right">ยอดขายรวม</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {Object.keys(marketingRoiMap).length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="p-4 text-center text-slate-400">
+                    ยังไม่มีข้อมูลช่องทางลูกค้าในช่วงเวลานี้
+                  </td>
+                </tr>
+              ) : (
+                Object.entries(marketingRoiMap)
+                  .sort((a, b) => b[1].count - a[1].count)
+                  .map(([chName, info]) => {
+                    const pct = currentStats.delivered.length > 0
+                      ? Math.round((info.count / currentStats.delivered.length) * 100)
+                      : 0;
+                    return (
+                      <tr key={chName} className="hover:bg-sky-50/40">
+                        <td className="p-2.5 font-extrabold text-sky-950">{chName}</td>
+                        <td className="p-2.5 text-center font-bold">{info.count} คัน</td>
+                        <td className="p-2.5 text-center">
+                          <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">
+                            {pct}%
+                          </span>
+                        </td>
+                        <td className="p-2.5 text-right font-semibold">{formatBaht(info.sales)} บ.</td>
+                      </tr>
+                    );
+                  })
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
-      {Object.keys(salesSummary).length > 0 && (
-        <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2">
-          <p className="text-xs font-extrabold text-slate-700">
-            สรุปยอดปล่อยรถแยกตามเซลส์ผู้ดูแล (เฉพาะส่งมอบสำเร็จ)
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {Object.entries(salesSummary).map(([salesName, info]) => (
-              <div
-                key={salesName}
-                className="bg-white border border-purple-200 rounded-xl px-3 py-2 text-xs flex items-center gap-2 shadow-2xs"
-              >
-                <span className="font-extrabold text-purple-900">{salesName}:</span>
-                <span className="font-bold text-emerald-700">{info.count} คัน</span>
-                <span className="text-slate-400">|</span>
-                <span className="font-bold text-slate-700">{formatBaht(info.total)} บ.</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-            {Object.keys(channelSummary).length > 0 && (
-        <div className="rounded-2xl bg-sky-50/70 border border-sky-200 p-4 space-y-2">
-          <p className="text-xs font-extrabold text-sky-950">
-            สรุปยอดปล่อยรถแยกตามช่องทางการติดต่อ (ลิงก์จากหน้า 2.2)
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {Object.entries(channelSummary).map(([chName, info]) => (
-              <div
-                key={chName}
-                className="bg-white border border-sky-200 rounded-xl px-3 py-2 text-xs flex items-center gap-2 shadow-2xs"
-              >
-                <span className="font-extrabold text-sky-900">{chName}:</span>
-                <span className="font-bold text-emerald-700">{info.count} คัน</span>
-                <span className="text-slate-400">|</span>
-                <span className="font-bold text-slate-700">{formatBaht(info.total)} บ.</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
+      {/* ช่องค้นหา + กรองเซลส์ */}
       <div className="flex flex-col sm:flex-row gap-2.5 print:hidden">
         <input
           type="text"
           value={customerSearch}
           onChange={(e) => setCustomerSearch(e.target.value)}
-          placeholder="ค้นหาชื่อลูกค้า, เบอร์โทร, รหัสรถ (เช่น MT-005), รุ่นรถ, ไฟแนนซ์..."
-          className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:border-purple-600"
+          placeholder="ค้นหาชื่อลูกค้า, เบอร์โทร, รหัสรถ, รุ่นรถ, ไฟแนนซ์..."
+          className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm"
         />
-        <select
-          value={salesMonthFilter}
-          onChange={(e) => setSalesMonthFilter(e.target.value)}
-          className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700"
-        >
-          <option value="all">ทุกเดือน / ทุกปี</option>
-          {availableMonths.map((ym) => (
-            <option key={ym} value={ym}>
-              เดือน: {formatMonthThai(ym)}
-            </option>
-          ))}
-        </select>
         <select
           value={salesPersonFilter}
           onChange={(e) => setSalesPersonFilter(e.target.value)}
           className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700"
         >
-          <option value="all">เซลส์ทั้งหมด ({dealsInSelectedMonth.length})</option>
+          <option value="all">เซลส์ทั้งหมด ({dealsInPeriod.length})</option>
           {uniqueSalesPersons.map((sp) => (
-            <option key={sp} value={sp}>
-              เซลส์: {sp}
-            </option>
+            <option key={sp} value={sp}>เซลส์: {sp}</option>
           ))}
         </select>
       </div>
 
+      {/* ตารางรายการ + Checklist หลังปล่อยรถ 3 รายการ */}
       <div className="overflow-x-auto rounded-2xl border border-slate-200">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="bg-purple-950 text-white">
               <th className="py-2.5 px-3 font-bold">วันที่ / ลูกค้า</th>
               <th className="py-2.5 px-3 font-bold">รหัส / รุ่นรถยนต์</th>
-              <th className="py-2.5 px-3 font-bold text-right">ราคาขาย</th>
-              <th className="py-2.5 px-3 font-bold text-right">เงินดาวน์</th>
+              <th className="py-2.5 px-3 font-bold text-right">ราคาขาย / เงินเข้าบัญชี</th>
               <th className="py-2.5 px-3 font-bold">ไฟแนนซ์ / เซลส์</th>
               <th className="py-2.5 px-3 font-bold text-center">สถานะ</th>
+              <th className="py-2.5 px-3 font-bold text-center">Checklist หลังปล่อยรถ</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {filteredCustomers.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-6 text-center text-slate-400">
-                  ไม่พบข้อมูลลูกค้าที่ค้นหา
+                  ไม่พบข้อมูลลูกค้าในช่วงเวลาที่เลือก
                 </td>
               </tr>
             ) : (
               filteredCustomers.map((d) => {
                 const st = DEAL_STATUS_MAP[d.deal_status] || DEAL_STATUS_MAP.booked;
-                const dateLabel = d.created_at
-                  ? new Date(d.created_at).toLocaleDateString('th-TH', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: '2-digit',
-                    })
-                  : '-';
+                const dateLabel = getDealDateStr(d) || '-';
+                const netCash = (Number(d.down_payment) || 0) + (Number(d.finance_amount) || 0) + (Number(d.finance_com) || 0) - (Number(d.sub_down) || 0);
                 return (
                   <tr key={d.id} className="hover:bg-purple-50/40">
                     <td className="py-2.5 px-3">
                       <p className="text-[10px] font-semibold text-slate-400">{dateLabel}</p>
                       <p className="font-bold text-slate-900">{d.customer_name}</p>
                       <p className="text-[11px] text-slate-500">{d.customer_phone || '-'}</p>
-                      <span className="inline-block mt-0.5 px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
-  {getCustomerChannel(d)}
-</span>
-
                     </td>
                     <td className="py-2.5 px-3">
                       <p className="font-bold text-purple-950">
-                        {d.car_code ? `[${d.car_code}] ` : ''}
-                        {d.car_title}
+                        {d.car_code ? `[${d.car_code}] ` : ''}{d.car_title}
                       </p>
                       {d.note && <p className="text-[11px] text-slate-500">หมายเหตุ: {d.note}</p>}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-bold text-slate-800">
-                      {formatBaht(d.selling_price)} บ.
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-slate-600">
-                      {formatBaht(d.down_payment)} บ.
+                    <td className="py-2.5 px-3 text-right">
+                      <p className="font-bold text-slate-900">{formatBaht(d.selling_price)} บ.</p>
+                      <p className="text-[11px] font-semibold text-sky-700">
+                        เข้าบัญชี: {formatBaht(netCash > 0 ? netCash : d.selling_price)} บ.
+                      </p>
                     </td>
                     <td className="py-2.5 px-3">
                       <p className="text-slate-700">{d.finance_bank || '-'}</p>
-                      <p className="text-[11px] font-bold text-purple-800">
-                        เซลส์: {d.sales_person || '-'}
-                      </p>
+                      <p className="text-[11px] font-bold text-purple-800">เซลส์: {d.sales_person || '-'}</p>
                     </td>
                     <td className="py-2.5 px-3 text-center">
-                      <span
-                        className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${st.badge}`}
-                      >
+                      <span className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${st.badge}`}>
                         {st.label}
                       </span>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDealChecklist(d.id, 'is_transferred', Boolean(d.is_transferred))}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border cursor-pointer ${
+                            d.is_transferred
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {d.is_transferred ? '✓ โอนเล่มแล้ว' : 'โอนเล่ม'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDealChecklist(d.id, 'is_finance_paid', Boolean(d.is_finance_paid))}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border cursor-pointer ${
+                            d.is_finance_paid
+                              ? 'bg-sky-100 text-sky-800 border-sky-300'
+                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {d.is_finance_paid ? '✓ ไฟแนนซ์โอนครบ' : 'เงินไฟแนนซ์'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDealChecklist(d.id, 'is_com_paid', Boolean(d.is_com_paid))}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border cursor-pointer ${
+                            d.is_com_paid
+                              ? 'bg-amber-100 text-amber-900 border-amber-300'
+                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {d.is_com_paid ? '✓ จ่ายค่าคอมฯ แล้ว' : 'ค่าคอมฯ'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -1967,6 +2760,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     </div>
   );
 })()}
+
 
 {/* ==================== หัวข้อ 2.2 ลูกค้า & การติดตาม (CRM) ==================== */}
 {activeTab === 'crm_leads' && (() => {
@@ -3101,6 +3895,68 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+      {viewingDocsCar && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-purple-200 space-y-4">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <span className="inline-block text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900">
+                  เอกสารภายในรถ (เฉพาะพนักงาน)
+                </span>
+                <h3 className="text-base font-extrabold text-slate-950 mt-1">
+                  {viewingDocsCar.car_code ? `[${viewingDocsCar.car_code}] ` : ''}
+                  {viewingDocsCar.title || `${viewingDocsCar.brand} ${viewingDocsCar.model}`}
+                </h3>
+                <p className="text-xs text-slate-500">ทะเบียน: {viewingDocsCar.plate || '-'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingDocsCar(null)}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                ปิด
+              </button>
+            </div>
+
+            {!Array.isArray(viewingDocsCar.internal_docs) || viewingDocsCar.internal_docs.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                ยังไม่มีเอกสารแนบสำหรับรถคันนี้ (อัปโหลดได้ที่หน้า Admin)
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-80 overflow-y-auto">
+                {viewingDocsCar.internal_docs.map((doc, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs"
+                  >
+                    <span className="font-bold text-slate-800 truncate">📄 {doc.name}</span>
+                    <div className="flex gap-1.5 shrink-0">
+                      <a
+                        href={doc.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-purple-900 hover:bg-purple-800 text-white font-bold"
+                      >
+                        เปิดดู
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(doc.url);
+                          alert('คัดลอกลิงก์เอกสารแล้ว สามารถวางส่งในแชทลูกค้าได้ทันที!');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                      >
+                        คัดลอกลิงก์ส่งลูกค้า
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -1,34 +1,53 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase";
 import { CarItem, formatBaht } from "@/types/car";
 
-const INITIAL_FORM = {
+interface InternalDoc {
+  name: string;
+  url: string;
+  type: string;
+  uploaded_at: string;
+}
+
+type CarItemExtended = CarItem & {
+  cost_price?: number | null;
+  intake_date?: string | null;
+  repair_budget?: number | null;
+  internal_docs?: InternalDoc[] | null;
+};
+
+const getTodayString = () => new Date().toISOString().split("T")[0];
+
+const getInitialForm = () => ({
   title: "",
   brand: "",
   model: "",
   year: "",
-    registration_year: "",
-
+  registration_year: "",
   price: "",
+  cost_price: "",
+  repair_budget: "",
+  intake_date: getTodayString(),
   mileage: "",
   status: "พร้อมขาย",
   image_url: "",
   description: "",
-};
+});
 
 export default function AdminPage() {
-  const [cars, setCars] = useState<CarItem[]>([]);
+  const [cars, setCars] = useState<CarItemExtended[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [uploadingDoc, setUploadingDoc] = useState<boolean>(false);
   const [message, setMessage] = useState<string>("");
-  const [form, setForm] = useState(INITIAL_FORM);
+  const [form, setForm] = useState(getInitialForm());
+  const [internalDocs, setInternalDocs] = useState<InternalDoc[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const fetchCars = useCallback(async () => {
     setLoading(true);
-    setMessage("");
-
     const supabase = getSupabaseClient();
     if (!supabase) {
       setMessage("ยังไม่พบการตั้งค่า Supabase URL / Key");
@@ -46,7 +65,7 @@ export default function AdminPage() {
       setMessage(`โหลดข้อมูลรถไม่สำเร็จ: ${error.message}`);
       setCars([]);
     } else {
-      setCars((data as CarItem[]) || []);
+      setCars((data as CarItemExtended[]) || []);
     }
     setLoading(false);
   }, []);
@@ -54,8 +73,91 @@ export default function AdminPage() {
   useEffect(() => {
     fetchCars();
   }, [fetchCars]);
+  async function handleUploadInternalDocs(e: ChangeEvent<HTMLInputElement>) {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
 
-  async function handleAddCar(e: FormEvent) {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      setMessage("ยังไม่พบการตั้งค่า Supabase");
+      return;
+    }
+
+    setUploadingDoc(true);
+    setMessage("");
+    const uploadedList: InternalDoc[] = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const fileExt = file.name.split(".").pop();
+      const safeFileName = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
+      const filePath = `internal/${safeFileName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("car-docs")
+        .upload(filePath, file);
+
+      if (uploadError) {
+        setMessage(`อัปโหลดไฟล์ "${file.name}" ไม่สำเร็จ: ${uploadError.message}`);
+        continue;
+      }
+
+      const { data: publicUrlData } = supabase.storage
+        .from("car-docs")
+        .getPublicUrl(filePath);
+
+      uploadedList.push({
+        name: file.name,
+        url: publicUrlData.publicUrl,
+        type: file.type,
+        uploaded_at: new Date().toISOString(),
+      });
+    }
+
+    if (uploadedList.length > 0) {
+      setInternalDocs((prev) => [...prev, ...uploadedList]);
+      setMessage(`อัปโหลดเอกสารภายในสำเร็จ ${uploadedList.length} ไฟล์`);
+    }
+
+    setUploadingDoc(false);
+    e.target.value = "";
+  }
+
+  function handleRemoveDoc(index: number) {
+    setInternalDocs((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  function handleStartEdit(car: CarItemExtended) {
+    setEditingId(car.id);
+    setForm({
+      title: car.title || "",
+      brand: car.brand || "",
+      model: car.model || "",
+          year: car.year ? String(car.year) : "",
+
+      registration_year: car.registration_year ? String(car.registration_year) : "",
+      price: car.price ? String(car.price) : "",
+      cost_price: car.cost_price ? String(car.cost_price) : "",
+      repair_budget: car.repair_budget ? String(car.repair_budget) : "",
+      intake_date: car.intake_date || getTodayString(),
+         mileage: car.mileage ? String(car.mileage) : "",
+
+      status: car.status || "พร้อมขาย",
+      image_url: car.image_url || "",
+      description: car.description || "",
+    });
+    setInternalDocs(Array.isArray(car.internal_docs) ? car.internal_docs : []);
+    setMessage(`กำลังแก้ไขข้อมูล: ${car.title}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleCancelEdit() {
+    setEditingId(null);
+    setForm(getInitialForm());
+    setInternalDocs([]);
+    setMessage("");
+  }
+  async function handleSaveCar(e: FormEvent) {
     e.preventDefault();
     setMessage("");
 
@@ -76,34 +178,47 @@ export default function AdminPage() {
       brand: form.brand.trim() || null,
       model: form.model.trim() || null,
       year: form.year.trim() || null,
-            registration_year: form.registration_year.trim() ? Number(form.registration_year.trim()) : null,
-
+      registration_year: form.registration_year.trim() ? Number(form.registration_year.trim()) : null,
       price: Number(form.price) || 0,
+      cost_price: Number(form.cost_price) || 0,
+      repair_budget: Number(form.repair_budget) || 0,
+      intake_date: form.intake_date || getTodayString(),
       mileage: form.mileage.trim() || null,
       status: form.status || "พร้อมขาย",
       image_url: form.image_url.trim() || null,
       description: form.description.trim() || null,
+      internal_docs: internalDocs,
     };
 
-    const { error } = await supabase.from("cars").insert(payload);
-    setSubmitting(false);
-
-    if (error) {
-      setMessage(`บันทึกรถไม่สำเร็จ: ${error.message}`);
-      return;
+    if (editingId) {
+      const { error } = await supabase.from("cars").update(payload).eq("id", editingId);
+      setSubmitting(false);
+      if (error) {
+        setMessage(`อัปเดตข้อมูลรถไม่สำเร็จ: ${error.message}`);
+        return;
+      }
+      setEditingId(null);
+      setForm(getInitialForm());
+      setInternalDocs([]);
+      setMessage("บันทึกการแก้ไขข้อมูลรถและเอกสารเรียบร้อยแล้ว");
+    } else {
+      const { error } = await supabase.from("cars").insert(payload);
+      setSubmitting(false);
+      if (error) {
+        setMessage(`บันทึกรถไม่สำเร็จ: ${error.message}`);
+        return;
+      }
+      setForm(getInitialForm());
+      setInternalDocs([]);
+      setMessage("เพิ่มรายการรถเข้าสต็อกเรียบร้อยแล้ว");
     }
 
-    setForm(INITIAL_FORM);
-    setMessage("เพิ่มรายการรถเรียบร้อยแล้ว");
     await fetchCars();
   }
 
-  async function handleToggleStatus(car: CarItem) {
+  async function handleToggleStatus(car: CarItemExtended) {
     const supabase = getSupabaseClient();
-    if (!supabase) {
-      setMessage("ยังไม่พบการตั้งค่า Supabase");
-      return;
-    }
+    if (!supabase) return;
 
     const nextStatus = car.status === "จองแล้ว" ? "พร้อมขาย" : "จองแล้ว";
     const { error } = await supabase
@@ -119,28 +234,24 @@ export default function AdminPage() {
   }
 
   async function handleDeleteCar(id: string) {
+    if (!confirm("ยืนยันการลบรายการรถคันนี้?")) return;
     const supabase = getSupabaseClient();
-    if (!supabase) {
-      setMessage("ยังไม่พบการตั้งค่า Supabase");
-      return;
-    }
+    if (!supabase) return;
 
     const { error } = await supabase.from("cars").delete().eq("id", id);
     if (error) {
       setMessage(`ลบรายการรถไม่สำเร็จ: ${error.message}`);
       return;
     }
+    if (editingId === id) handleCancelEdit();
     await fetchCars();
   }
-
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
       <div className="mx-auto max-w-5xl space-y-8 px-4 py-8">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-purple-950 px-6 py-5 text-white">
           <div>
-            <p className="text-xs uppercase tracking-wider text-purple-200">
-              MATUROD CAR CENTER
-            </p>
+            <p className="text-xs uppercase tracking-wider text-purple-200">MATUROD CAR CENTER</p>
             <h1 className="text-2xl font-bold">ระบบจัดการสต็อกรถยนต์ (Admin)</h1>
           </div>
           <button
@@ -158,137 +269,172 @@ export default function AdminPage() {
           </div>
         )}
 
-        <form
-          onSubmit={handleAddCar}
-          className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-        >
-          <h2 className="text-lg font-bold text-purple-950">เพิ่มรถยนต์เข้าสต็อก</h2>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <input
-              type="text"
-              placeholder="ชื่อรุ่นรถ เช่น Toyota Yaris 1.2 G"
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              placeholder="ยี่ห้อ (ไม่บังคับ)"
-              value={form.brand}
-              onChange={(e) => setForm({ ...form, brand: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              placeholder="รุ่นย่อย / โมเดล (ไม่บังคับ)"
-              value={form.model}
-              onChange={(e) => setForm({ ...form, model: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              placeholder="ปีรถ เช่น 2021"
-              value={form.year}
-              onChange={(e) => setForm({ ...form, year: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-                    <input
-          type="text"
-          placeholder="ปีที่จดทะเบียน เช่น 2022"
-          value={form.registration_year}
-          onChange={(e) => setForm({ ...form, registration_year: e.target.value })}
-          className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-        />
-
-            <input
-              type="number"
-              placeholder="ราคาขาย (บาท)"
-              value={form.price}
-              onChange={(e) => setForm({ ...form, price: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              placeholder="เลขไมล์ เช่น 45000"
-              value={form.mileage}
-              onChange={(e) => setForm({ ...form, mileage: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-            <select
-              value={form.status}
-              onChange={(e) => setForm({ ...form, status: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            >
-              <option value="พร้อมขาย">พร้อมขาย</option>
-              <option value="จองแล้ว">จองแล้ว</option>
-            </select>
-            <input
-              type="text"
-              placeholder="ลิงก์รูปภาพ (URL)"
-              value={form.image_url}
-              onChange={(e) => setForm({ ...form, image_url: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
-            />
+        <form onSubmit={handleSaveCar} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-purple-950">
+              {editingId ? "✏️ แก้ไขข้อมูลรถ & เอกสารภายใน" : "เพิ่มรถยนต์เข้าสต็อก"}
+            </h2>
+            {editingId && (
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+              >
+                ยกเลิกการแก้ไข
+              </button>
+            )}
           </div>
 
-          <textarea
-            rows={2}
-            placeholder="รายละเอียดเพิ่มเติม / โปรโมชัน / ของแถม"
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">ชื่อรุ่นรถ *</label>
+              <input type="text" placeholder="เช่น Toyota Yaris 1.2 G" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">ยี่ห้อ</label>
+              <input type="text" placeholder="เช่น Toyota" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">รุ่นย่อย / โมเดล</label>
+              <input type="text" placeholder="เช่น 1.2 G AT" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">ปีผลิต (ค.ศ.)</label>
+              <input type="text" placeholder="เช่น 2021" value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">ปีที่จดทะเบียน (ค.ศ.)</label>
+              <input type="text" placeholder="เช่น 2022" value={form.registration_year} onChange={(e) => setForm({ ...form, registration_year: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">เลขไมล์</label>
+              <input type="text" placeholder="เช่น 45,000" value={form.mileage} onChange={(e) => setForm({ ...form, mileage: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-xl bg-purple-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-purple-800 disabled:opacity-50"
-          >
-            {submitting ? "กำลังบันทึก..." : "บันทึกรถยนต์"}
-          </button>
+          <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+            <p className="mb-3 text-xs font-bold text-amber-900">ข้อมูลราคา & ต้นทุนรับเข้า (ต้นทุนจะแสดงเฉพาะหน้าผู้จัดการในระบบ Office)</p>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">ราคาตั้งขาย (บาท) *</label>
+                <input type="number" placeholder="เช่น 359000" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">ราคาทุนรับเข้า (ไม่บังคับ)</label>
+                <input type="number" placeholder="ใส่ 0 หากยังไม่สรุปทุน" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">งบเก็บงานตั้งต้น (ไม่บังคับ)</label>
+                <input type="number" placeholder="เช่น 10000" value={form.repair_budget} onChange={(e) => setForm({ ...form, repair_budget: e.target.value })} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">วันที่รับรถเข้าสต็อก</label>
+                <input type="date" value={form.intake_date} onChange={(e) => setForm({ ...form, intake_date: e.target.value })} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">สถานะหน้าร้าน</label>
+              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                <option value="พร้อมขาย">พร้อมขาย</option>
+                <option value="จองแล้ว">จองแล้ว</option>
+                <option value="ขายแล้ว">ขายแล้ว</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-600">ลิงก์รูปภาพหลัก (URL หน้าร้าน)</label>
+              <input type="text" placeholder="https://..." value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600">รายละเอียดเพิ่มเติม / โปรโมชัน / ของแถม</label>
+            <textarea rows={2} placeholder="รายละเอียดรถสำหรับแสดงให้ลูกค้าเห็น..." value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-indigo-950">📁 เอกสารภายใน (เฉพาะพนักงาน — ไม่แสดงบนหน้าเว็บลูกค้า)</p>
+                <p className="text-[11px] text-slate-600">อัปโหลดสำเนาเล่มทะเบียน, หน้าป้ายภาษี, บุ๊คเซอร์วิส (รองรับไฟล์รูปภาพ และ PDF)</p>
+              </div>
+              <label className="cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+                {uploadingDoc ? "กำลังอัปโหลด..." : "+ เลือกไฟล์อัปโหลด"}
+                <input type="file" multiple accept="image/*,.pdf" onChange={handleUploadInternalDocs} disabled={uploadingDoc} className="hidden" />
+              </label>
+            </div>
+
+            {internalDocs.length > 0 && (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {internalDocs.map((doc, idx) => (
+                  <div key={idx} className="flex items-center justify-between rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs">
+                    <a href={doc.url} target="_blank" rel="noreferrer" className="truncate font-medium text-indigo-700 hover:underline">
+                      📄 {doc.name}
+                    </a>
+                    <button type="button" onClick={() => handleRemoveDoc(idx)} className="ml-2 shrink-0 font-semibold text-rose-600 hover:text-rose-800">
+                      ลบ
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button type="submit" disabled={submitting || uploadingDoc} className="rounded-xl bg-purple-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-purple-800 disabled:opacity-50">
+              {submitting ? "กำลังบันทึก..." : editingId ? "บันทึกการแก้ไข" : "บันทึกรถยนต์เข้าสต็อก"}
+            </button>
+            {editingId && (
+              <button type="button" onClick={handleCancelEdit} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100">
+                ยกเลิก
+              </button>
+            )}
+          </div>
         </form>
 
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-purple-950">
-            รายการรถในระบบ ({cars.length} คัน)
-          </h2>
-
+          <h2 className="text-lg font-bold text-purple-950">รายการรถในระบบ ({cars.length} คัน)</h2>
           {loading ? (
             <p className="py-6 text-sm text-slate-500">กำลังโหลดข้อมูล...</p>
           ) : cars.length === 0 ? (
             <p className="py-6 text-sm text-slate-500">ยังไม่มีข้อมูลรถในระบบ</p>
           ) : (
             <div className="divide-y divide-slate-100">
-              {cars.map((car) => (
-                <div
-                  key={car.id}
-                  className="flex flex-wrap items-center justify-between gap-4 py-4"
-                >
-                  <div>
-                    <p className="font-bold text-slate-900">{car.title}</p>
-                    <p className="text-xs text-slate-500">
-                      ราคา ฿{formatBaht(car.price)} • สถานะ: {car.status || "พร้อมขาย"}
-                    </p>
+              {cars.map((car) => {
+                const docCount = Array.isArray(car.internal_docs) ? car.internal_docs.length : 0;
+                return (
+                  <div key={car.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <p className="font-bold text-slate-900">{car.title}</p>
+                        {docCount > 0 && (
+                          <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
+                            📁 {docCount} เอกสาร
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        ราคาขาย ฿{formatBaht(car.price)}
+                        {car.cost_price && car.cost_price > 0 ? ` • ทุน ฿${formatBaht(car.cost_price)}` : " • ทุน: รอลงข้อมูล"}
+                        {` • รับเข้า: ${car.intake_date || "-"} • สถานะ: ${car.status || "พร้อมขาย"}`}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => handleStartEdit(car)} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100">
+                        แก้ไข / แนบเอกสาร
+                      </button>
+                      <button type="button" onClick={() => handleToggleStatus(car)} className="rounded-lg border border-purple-300 px-3 py-1.5 text-xs font-semibold text-purple-900 hover:bg-purple-50">
+                        สลับสถานะ
+                      </button>
+                      <button type="button" onClick={() => handleDeleteCar(car.id)} className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">
+                        ลบ
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleStatus(car)}
-                      className="rounded-lg border border-purple-300 px-3 py-1.5 text-xs font-semibold text-purple-900 hover:bg-purple-50"
-                    >
-                      สลับสถานะ
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteCar(car.id)}
-                      className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                    >
-                      ลบ
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
