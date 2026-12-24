@@ -1877,6 +1877,9 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     <option value="TikTok">TikTok</option>
     <option value="โทรศัพท์">โทรศัพท์</option>
     <option value="Walk-in หน้าร้าน">Walk-in หน้าร้าน</option>
+        <option value="One2Car (วันทูคาร์)">One2Car (วันทูคาร์)</option>
+    <option value="TaladROD (ตลาดรถ)">TaladROD (ตลาดรถ)</option>
+
     <option value="อื่นๆ">อื่นๆ</option>
   </select>
 </div>
@@ -3001,6 +3004,9 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
             <option value="TikTok">ช่องทาง: TikTok</option>
             <option value="โทรศัพท์">ช่องทาง: โทรศัพท์</option>
             <option value="Walk-in หน้าร้าน">ช่องทาง: Walk-in หน้าร้าน</option>
+              <option value="One2Car (วันทูคาร์)">One2Car (วันทูคาร์)</option>
+    <option value="TaladROD (ตลาดรถ)">TaladROD (ตลาดรถ)</option>
+
             <option value="อื่นๆ">ช่องทาง: อื่นๆ</option>
           </select>
           <input type="text" required value={newLeadName} onChange={(e) => setNewLeadName(e.target.value)} placeholder="ชื่อ-นามสกุลลูกค้า *" className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
@@ -3039,6 +3045,9 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           <option value="TikTok">TikTok</option>
           <option value="โทรศัพท์">โทรศัพท์</option>
           <option value="Walk-in หน้าร้าน">Walk-in หน้าร้าน</option>
+              <option value="One2Car (วันทูคาร์)">One2Car (วันทูคาร์)</option>
+    <option value="TaladROD (ตลาดรถ)">TaladROD (ตลาดรถ)</option>
+
           <option value="อื่นๆ">อื่นๆ</option>
         </select>
         <select value={leadStatusFilter} onChange={(e) => setLeadStatusFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
@@ -3118,6 +3127,9 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                           <option value="TikTok">TikTok</option>
                           <option value="โทรศัพท์">โทรศัพท์</option>
                           <option value="Walk-in หน้าร้าน">Walk-in หน้าร้าน</option>
+                              <option value="One2Car (วันทูคาร์)">One2Car (วันทูคาร์)</option>
+    <option value="TaladROD (ตลาดรถ)">TaladROD (ตลาดรถ)</option>
+
                           <option value="อื่นๆ">อื่นๆ</option>
                         </select>
                       ) : (
