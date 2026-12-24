@@ -279,6 +279,8 @@ const [newLeadNote, setNewLeadNote] = useState('');
   const [dealFinanceAmount, setDealFinanceAmount] = useState('');
   const [dealSubDown, setDealSubDown] = useState('');
   const [dealFinanceCom, setDealFinanceCom] = useState('');
+    const [dealBookingDate, setDealBookingDate] = useState(() => new Date().toISOString().split('T')[0]);
+
 
   const [dealFilter, setDealFilter] = useState<'all' | DealStatus>('all');
     const [editingDealId, setEditingDealId] = useState<string | null>(null);
@@ -774,6 +776,8 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
         contact_channel: dealChannel || 'Facebook',
         deal_status: 'booked',
         note: dealNote.trim() || null,
+                created_at: dealBookingDate ? new Date(dealBookingDate).toISOString() : new Date().toISOString(),
+
       })
       .select()
       .single();
@@ -793,6 +797,8 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       setDealCustomerPhone('');
       setDealNote('');
       setDealChannel('Facebook');
+            setDealBookingDate(new Date().toISOString().split('T')[0]);
+
     }
   }
 
@@ -2095,6 +2101,16 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                     />
                   </div>
                 </div>
+                                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">วันที่รับจอง / วันที่ทำรายการ</label>
+                  <input
+                    type="date"
+                    value={dealBookingDate}
+                    onChange={(e) => setDealBookingDate(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                  />
+                </div>
+
 
               </div>
               <div className="flex flex-col sm:flex-row gap-3">
@@ -2185,6 +2201,12 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                             <p className="text-xs text-slate-700 font-semibold truncate">
                               ลูกค้า: <strong className="text-slate-950">{deal.customer_name}</strong>{' '}
                               <span className="text-slate-500">({deal.customer_phone})</span>
+                                                            {deal.created_at && (
+                                <span className="ml-2 text-[11px] text-purple-800 font-bold">
+                                  • วันที่: {new Date(deal.created_at).toLocaleDateString('th-TH')}
+                                </span>
+                              )}
+
                             </p>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
