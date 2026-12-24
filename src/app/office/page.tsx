@@ -360,11 +360,9 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     setIsLoading(true);
     try {
          const [carsRes, dealsRes, expRes, docsRes, leadsRes] = await Promise.all([
-      supabase
-        .from('cars')
-                .select('id, car_code, title, brand, model, year, registration_year, plate, status, price, cost_price, actual_sold_price, intake_date, repair_budget, internal_docs')
+      supabase.from('cars').select('*').order('created_at', { ascending: false }),
 
-        .order('created_at', { ascending: false }),
+  
       supabase.from('sales_deals').select('*').order('created_at', { ascending: false }),
       supabase.from('office_expenses').select('*').order('created_at', { ascending: false }),
       supabase.from('office_documents').select('*').order('created_at', { ascending: false }),
