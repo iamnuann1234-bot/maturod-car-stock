@@ -203,7 +203,8 @@ interface CrmLeadItem {
   customer_phone: string;
   interested_car: string;
   budget: number;
-  lead_status: 'new' | 'following' | 'appointment' | 'waiting_finance' | 'closed' | 'not_interested';
+   lead_status: 'new' | 'following' | 'appointment' | 'waiting_finance' | 'considering' | 'closed' | 'not_interested';
+
   sales_person: string;
   next_followup_date: string | null;
   note: string;
@@ -2941,6 +2942,8 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     { value: 'following', label: 'กำลังติดตาม', badge: 'bg-indigo-100 text-indigo-800 border-indigo-300' },
     { value: 'appointment', label: 'นัดดูรถ/ทดลองขับ', badge: 'bg-amber-100 text-amber-800 border-amber-300' },
     { value: 'waiting_finance', label: 'รอผลไฟแนนซ์', badge: 'bg-orange-100 text-orange-800 border-orange-300' },
+        { value: 'considering', label: 'ขอตัดสินใจก่อน', badge: 'bg-purple-100 text-purple-800 border-purple-300' },
+
     { value: 'closed', label: 'ปิดการขาย', badge: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
     { value: 'not_interested', label: 'ไม่สนใจ', badge: 'bg-slate-200 text-slate-700 border-slate-300' },
   ];
