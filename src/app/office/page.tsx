@@ -280,6 +280,9 @@ const [newLeadNote, setNewLeadNote] = useState('');
 
   const [dealFilter, setDealFilter] = useState<'all' | DealStatus>('all');
     const [editingDealId, setEditingDealId] = useState<string | null>(null);
+      const [dealSearch, setDealSearch] = useState('');
+  const [expandedDealIds, setExpandedDealIds] = useState<Record<string, boolean>>({});
+
   const [editDealData, setEditDealData] = useState({
     car_code: '',
     car_title: '',
@@ -2092,7 +2095,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
               </div>
             </form>
 
-            <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
+                <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-extrabold text-slate-950">
                   ติดตามสถานะเคสลูกค้า ({deals.length} เคส)
@@ -2116,136 +2119,178 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                   )}
                 </div>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+
+              <div className="print:hidden">
+                <input
+                  type="text"
+                  value={dealSearch}
+                  onChange={(e) => setDealSearch(e.target.value)}
+                  placeholder="🔍 ค้นหาชื่อลูกค้า, เบอร์โทร, รหัสรถ หรือรุ่นรถยนต์..."
+                  className="w-full px-4 py-2.5 rounded-xl border border-purple-200 bg-purple-50/40 text-xs sm:text-sm focus:outline-none focus:border-purple-600"
+                />
+              </div>
+
+              {/* วางโค้ดส่วนที่ 2 ตรงบรรทัดนี้ */}
+
+            </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {deals
-                  .filter((d) => (dealFilter === 'all' ? true : d.deal_status === dealFilter))
+                  .filter((d) => {
+                    const matchStatus = dealFilter === 'all' ? true : d.deal_status === dealFilter;
+                    const q = dealSearch.trim().toLowerCase();
+                    if (!q) return matchStatus;
+                    const hay = [d.customer_name, d.customer_phone, d.car_code, d.car_title, d.sales_person]
+                      .filter(Boolean)
+                      .join(' ')
+                      .toLowerCase();
+                    return matchStatus && hay.includes(q);
+                  })
                   .map((deal) => {
                     const st = DEAL_STATUS_MAP[deal.deal_status] || DEAL_STATUS_MAP.booked;
+                    const isExpanded = Boolean(expandedDealIds[deal.id]);
                     const matchedCar = deal.car_code
                       ? cars.find((c) => c.car_code?.trim().toUpperCase() === deal.car_code?.trim().toUpperCase())
                       : null;
                     const docCount = Array.isArray(matchedCar?.internal_docs) ? matchedCar.internal_docs.length : 0;
 
                     return (
-                      <div key={deal.id} className="rounded-2xl border border-purple-200 bg-purple-50/30 p-4 space-y-2.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-extrabold text-purple-950">
-                            {deal.car_code ? `[${deal.car_code}] ` : ''}
-                            {deal.car_title}
-                          </p>
-                          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${st.badge}`}>
-                            {st.label}
-                          </span>
-                        </div>
-
-                        <div className="bg-white rounded-xl p-3 border border-purple-100 text-xs space-y-1">
-                          <p>
-                            <strong>ลูกค้า:</strong> {deal.customer_name} ({deal.customer_phone})
-                            {deal.contact_channel && (
-                              <span className="ml-2 px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
-                                {deal.contact_channel}
-                              </span>
-                            )}
-                          </p>
-                          <p>
-                            <strong>ราคาขาย:</strong> {formatBaht(deal.selling_price)} บ. •{' '}
-                            <strong>ดาวน์:</strong> {formatBaht(deal.down_payment)} บ.
-                          </p>
-                          <p className="text-slate-700">
-                            <strong>เงินจอง:</strong> {formatBaht(deal.booking_fee || 0)} บ. ({deal.booking_status || 'รับจองแล้ว'})
-                            {Number(deal.finance_amount) > 0 && (
-                              <> • <strong>ยอดจัด:</strong> {formatBaht(deal.finance_amount)} บ.</>
-                            )}
-                          </p>
-                          {(Number(deal.sub_down) > 0 || Number(deal.finance_com) > 0) && (
-                            <p className="text-[11px] text-slate-600">
-                              ซับดาวน์หัก: {formatBaht(deal.sub_down || 0)} บ. • ค่าคอมฯ ไฟแนนซ์: +{formatBaht(deal.finance_com || 0)} บ.
+                      <div key={deal.id} className="rounded-2xl border border-purple-200 bg-purple-50/30 overflow-hidden transition">
+                        <div
+                          onClick={() => setExpandedDealIds((prev) => ({ ...prev, [deal.id]: !prev[deal.id] }))}
+                          className="p-3.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-purple-100/60 transition"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="text-xs sm:text-sm font-extrabold text-purple-950 truncate">
+                              {deal.car_code ? `[${deal.car_code}] ` : ''}{deal.car_title}
                             </p>
-                          )}
-                          <p>
-                            <strong>ไฟแนนซ์:</strong> {deal.finance_bank || '-'} • <strong>เซลส์:</strong> {deal.sales_person}
-                          </p>
-                          {deal.delivery_date && (
-                            <p className="text-emerald-700 font-bold">✓ วันที่ส่งมอบจริง: {deal.delivery_date}</p>
-                          )}
-                          {deal.note && <p className="text-slate-600">หมายเหตุ: {deal.note}</p>}
+                            <p className="text-xs text-slate-700 font-semibold truncate">
+                              ลูกค้า: <strong className="text-slate-950">{deal.customer_name}</strong>{' '}
+                              <span className="text-slate-500">({deal.customer_phone})</span>
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className={`text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${st.badge}`}>
+                              {st.label}
+                            </span>
+                            <span className="text-xs font-extrabold text-purple-800 px-1.5">
+                              {isExpanded ? '▲' : '▼'}
+                            </span>
+                          </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 print:hidden">
-                          <select
-                            value={deal.deal_status}
-                            onChange={(e) => handleUpdateDealStatus(deal.id, e.target.value as DealStatus)}
-                            className="flex-1 min-w-[145px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold"
-                          >
-                            <option value="booked">1. จองรถแล้ว</option>
-                            <option value="submitted_finance">2. ยื่นไฟแนนซ์แล้ว</option>
-                            <option value="approved">3. ไฟแนนซ์อนุมัติ</option>
-                            <option value="delivered">4. ส่งมอบรถเรียบร้อย</option>
-                            <option value="cancelled">ยกเลิกเคส / คืนจอง</option>
-                          </select>
+                        {isExpanded && (
+                          <div className="px-3.5 pb-3.5 pt-1 space-y-2.5 border-t border-purple-200/70 bg-white/60">
+                                                      <div className="bg-white rounded-xl p-3 border border-purple-100 text-xs space-y-1">
+                              <p>
+                                <strong>ลูกค้า:</strong> {deal.customer_name} ({deal.customer_phone})
+                                {deal.contact_channel && (
+                                  <span className="ml-2 px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
+                                    {deal.contact_channel}
+                                  </span>
+                                )}
+                              </p>
+                              <p>
+                                <strong>ราคาขาย:</strong> {formatBaht(deal.selling_price)} บ. •{' '}
+                                <strong>ดาวน์:</strong> {formatBaht(deal.down_payment)} บ.
+                              </p>
+                              <p className="text-slate-700">
+                                <strong>เงินจอง:</strong> {formatBaht(deal.booking_fee || 0)} บ. ({deal.booking_status || 'รับจองแล้ว'})
+                                {Number(deal.finance_amount) > 0 && (
+                                  <> • <strong>ยอดจัด:</strong> {formatBaht(deal.finance_amount)} บ.</>
+                                )}
+                              </p>
+                              {(Number(deal.sub_down) > 0 || Number(deal.finance_com) > 0) && (
+                                <p className="text-[11px] text-slate-600">
+                                  ซับดาวน์หัก: {formatBaht(deal.sub_down || 0)} บ. • ค่าคอมฯ ไฟแนนซ์: +{formatBaht(deal.finance_com || 0)} บ.
+                                </p>
+                              )}
+                              <p>
+                                <strong>ไฟแนนซ์:</strong> {deal.finance_bank || '-'} • <strong>เซลส์:</strong> {deal.sales_person}
+                              </p>
+                              {deal.delivery_date && (
+                                <p className="text-emerald-700 font-bold">✓ วันที่ส่งมอบจริง: {deal.delivery_date}</p>
+                              )}
+                              {deal.note && <p className="text-slate-600">หมายเหตุ: {deal.note}</p>}
+                            </div>
 
-                          <select
-                            value={deal.booking_status || 'รับจองแล้ว'}
-                            onChange={(e) => handleUpdateDealBookingStatus(deal.id, e.target.value)}
-                            className="px-2 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold"
-                          >
-                            <option value="รับจองแล้ว">รับจองแล้ว</option>
-                            <option value="คืนจอง">คืนจอง</option>
-                            <option value="ยึดจอง">ยึดจอง</option>
-                          </select>
+                            <div className="flex flex-wrap items-center gap-1.5 print:hidden">
+                              <select
+                                value={deal.deal_status}
+                                onChange={(e) => handleUpdateDealStatus(deal.id, e.target.value as DealStatus)}
+                                className="flex-1 min-w-[145px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold"
+                              >
+                                <option value="booked">1. จองรถแล้ว</option>
+                                <option value="submitted_finance">2. ยื่นไฟแนนซ์แล้ว</option>
+                                <option value="approved">3. ไฟแนนซ์อนุมัติ</option>
+                                <option value="delivered">4. ส่งมอบรถเรียบร้อย</option>
+                                <option value="cancelled">ยกเลิกเคส / คืนจอง</option>
+                              </select>
 
-                          {matchedCar && (
-                            <button
-                              type="button"
-                              onClick={() => setViewingDocsCar(matchedCar)}
-                              className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${
-                                docCount > 0
-                                  ? 'bg-indigo-100 hover:bg-indigo-200 text-indigo-900'
-                                  : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                              }`}
-                            >
-                              📁 เอกสาร ({docCount})
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleSendDealToQuotation(deal)}
-                            className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-extrabold cursor-pointer"
-                          >
-                            📄 ทำใบเสนอราคา
-                          </button>
+                              <select
+                                value={deal.booking_status || 'รับจองแล้ว'}
+                                onChange={(e) => handleUpdateDealBookingStatus(deal.id, e.target.value)}
+                                className="px-2 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold"
+                              >
+                                <option value="รับจองแล้ว">รับจองแล้ว</option>
+                                <option value="คืนจอง">คืนจอง</option>
+                                <option value="ยึดจอง">ยึดจอง</option>
+                              </select>
 
-                          <button
-                            type="button"
-                            onClick={() => handleSendDealToVat(deal)}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-xs font-extrabold cursor-pointer"
-                          >
-                            🧾 ออกใบกำกับภาษี
-                          </button>
+                              {matchedCar && (
+                                <button
+                                  type="button"
+                                  onClick={() => setViewingDocsCar(matchedCar)}
+                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${
+                                    docCount > 0
+                                      ? 'bg-indigo-100 hover:bg-indigo-200 text-indigo-900'
+                                      : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                                  }`}
+                                >
+                                  📁 เอกสาร ({docCount})
+                                </button>
+                              )}
 
-                                                    <button
-                            type="button"
-                            onClick={() => handleDeleteDeal(deal.id)}
-                            className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
-                          >
-                                                      <button
-                            type="button"
-                            onClick={() => handleStartEditDeal(deal)}
-                            className="px-2.5 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-extrabold cursor-pointer"
-                          >
-                            ✏️ แก้ไข
-                          </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSendDealToQuotation(deal)}
+                                className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-extrabold cursor-pointer"
+                              >
+                                📄 ทำใบเสนอราคา
+                              </button>
 
-                            ลบ
-                          </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSendDealToVat(deal)}
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-xs font-extrabold cursor-pointer"
+                              >
+                                🧾 ออกใบกำกับภาษี
+                              </button>
 
-                        </div>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditDeal(deal)}
+                                className="px-2.5 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-extrabold cursor-pointer"
+                              >
+                                ✏️ แก้ไข
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDeal(deal.id)}
+                                className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
+                              >
+                                ลบ
+                              </button>
+                            </div>
+
+                          </div>
+                        )}
                       </div>
                     );
                   })}
               </div>
+                            
 
-                  </div>
                    </section>
                    )}
                 
