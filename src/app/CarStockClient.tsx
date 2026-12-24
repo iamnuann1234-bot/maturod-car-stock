@@ -1798,7 +1798,8 @@ export default function CarStockClient() {
         </div>
       </header>
       {!isAdmin && (
-      <aside className="max-w-6xl w-full mx-auto px-4 pt-4 xl:p-0 xl:fixed xl:left-3 xl:top-56 xl:w-56 xl:z-30">
+     <aside className="max-w-6xl w-full mx-auto px-4 pt-4 2xl:p-0 2xl:fixed 2xl:left-3 2xl:top-56 2xl:w-56 2xl:z-30">
+
         <div className="bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 text-white rounded-2xl p-4 shadow-xl border-2 border-amber-400/90 space-y-2.5">
           <div className="text-center space-y-1">
             <span className="inline-block text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-400 text-purple-950">
