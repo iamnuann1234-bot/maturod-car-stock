@@ -278,6 +278,89 @@ const [newLeadNote, setNewLeadNote] = useState('');
   const [dealFinanceCom, setDealFinanceCom] = useState('');
 
   const [dealFilter, setDealFilter] = useState<'all' | DealStatus>('all');
+    const [editingDealId, setEditingDealId] = useState<string | null>(null);
+  const [editDealData, setEditDealData] = useState({
+    car_code: '',
+    car_title: '',
+    customer_name: '',
+    customer_phone: '',
+    sales_person: 'แบงค์',
+    contact_channel: 'Facebook',
+    finance_bank: FINANCE_BANKS[0],
+    selling_price: '',
+    down_payment: '',
+    booking_fee: '',
+    finance_amount: '',
+    sub_down: '',
+    finance_com: '',
+    delivery_date: '',
+    note: '',
+  });
+
+  function handleStartEditDeal(deal: SalesDeal) {
+    setEditingDealId(deal.id);
+    setEditDealData({
+      car_code: deal.car_code || '',
+      car_title: deal.car_title || '',
+      customer_name: deal.customer_name || '',
+      customer_phone: deal.customer_phone === '-' ? '' : deal.customer_phone || '',
+      sales_person: deal.sales_person || 'แบงค์',
+      contact_channel: deal.contact_channel || 'Facebook',
+      finance_bank: deal.finance_bank || FINANCE_BANKS[0],
+      selling_price: deal.selling_price ? String(deal.selling_price) : '',
+      down_payment: deal.down_payment ? String(deal.down_payment) : '',
+      booking_fee: deal.booking_fee ? String(deal.booking_fee) : '',
+      finance_amount: deal.finance_amount ? String(deal.finance_amount) : '',
+      sub_down: deal.sub_down ? String(deal.sub_down) : '',
+      finance_com: deal.finance_com ? String(deal.finance_com) : '',
+      delivery_date: deal.delivery_date || '',
+      note: deal.note || '',
+    });
+  }
+
+  async function handleSaveEditedDeal(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase || !editingDealId || !editDealData.car_title.trim() || !editDealData.customer_name.trim()) return;
+
+    const cleanCode = editDealData.car_code.trim().toUpperCase() || null;
+    const sellPriceNum = Number(editDealData.selling_price) || 0;
+    const targetDeal = deals.find((d) => d.id === editingDealId);
+
+    const updatedFields = {
+      car_code: cleanCode,
+      car_title: editDealData.car_title.trim(),
+      customer_name: editDealData.customer_name.trim(),
+      customer_phone: editDealData.customer_phone.trim() || '-',
+      sales_person: editDealData.sales_person,
+      contact_channel: editDealData.contact_channel || 'Facebook',
+      finance_bank: editDealData.finance_bank,
+      selling_price: sellPriceNum,
+      down_payment: Number(editDealData.down_payment) || 0,
+      booking_fee: Number(editDealData.booking_fee) || 0,
+      finance_amount: Number(editDealData.finance_amount) || 0,
+      sub_down: Number(editDealData.sub_down) || 0,
+      finance_com: Number(editDealData.finance_com) || 0,
+      delivery_date: editDealData.delivery_date.trim() || null,
+      note: editDealData.note.trim() || null,
+    };
+
+    const { error } = await supabase.from('sales_deals').update(updatedFields).eq('id', editingDealId);
+    if (error) {
+      alert(`บันทึกการแก้ไขไม่สำเร็จ: ${error.message}`);
+      return;
+    }
+
+    setDeals((prev) =>
+      prev.map((d) => (d.id === editingDealId ? { ...d, ...updatedFields } : d))
+    );
+
+    if (cleanCode && targetDeal?.deal_status === 'delivered' && sellPriceNum > 0) {
+      await syncCarStockByDealStatus(cleanCode, 'delivered', sellPriceNum);
+    }
+
+    setEditingDealId(null);
+  }
+
   const [customerSearch, setCustomerSearch] = useState('');
   const [salesPersonFilter, setSalesPersonFilter] = useState('all');
 const [salesMonthFilter, setSalesMonthFilter] = useState('all');
@@ -2144,6 +2227,14 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                             onClick={() => handleDeleteDeal(deal.id)}
                             className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
                           >
+                                                      <button
+                            type="button"
+                            onClick={() => handleStartEditDeal(deal)}
+                            className="px-2.5 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-extrabold cursor-pointer"
+                          >
+                            ✏️ แก้ไข
+                          </button>
+
                             ลบ
                           </button>
 
@@ -4037,6 +4128,202 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           </div>
         </div>
       )}
+            {editingDealId && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto print:hidden">
+          <form
+            onSubmit={handleSaveEditedDeal}
+            className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border-2 border-purple-200 space-y-4 my-8 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-purple-950">แก้ไขข้อมูลเคสลูกค้า</h3>
+                <p className="text-slate-500">อัปเดตรายละเอียดรถ ตัวเลขไฟแนนซ์ ค่าคอมฯ หรือข้อมูลลูกค้า</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingDealId(null)}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+              >
+                ปิด
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">รหัสรถ</label>
+                <input
+                  type="text"
+                  value={editDealData.car_code}
+                  onChange={(e) => setEditDealData({ ...editDealData, car_code: e.target.value })}
+                  placeholder="เช่น MT-005"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold"
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <label className="font-bold text-slate-700">รุ่นรถยนต์ *</label>
+                <input
+                  type="text"
+                  required
+                  value={editDealData.car_title}
+                  onChange={(e) => setEditDealData({ ...editDealData, car_title: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">ชื่อลูกค้า *</label>
+                <input
+                  type="text"
+                  required
+                  value={editDealData.customer_name}
+                  onChange={(e) => setEditDealData({ ...editDealData, customer_name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">เบอร์โทรลูกค้า</label>
+                <input
+                  type="tel"
+                  value={editDealData.customer_phone}
+                  onChange={(e) => setEditDealData({ ...editDealData, customer_phone: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">เซลส์ผู้ดูแล</label>
+                <input
+                  type="text"
+                  value={editDealData.sales_person}
+                  onChange={(e) => setEditDealData({ ...editDealData, sales_person: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">ช่องทางการติดต่อ</label>
+                <select
+                  value={editDealData.contact_channel}
+                  onChange={(e) => setEditDealData({ ...editDealData, contact_channel: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                >
+                  <option value="Facebook">Facebook (เพจ)</option>
+                  <option value="LINE">LINE</option>
+                  <option value="TikTok">TikTok</option>
+                  <option value="โทรศัพท์">โทรศัพท์</option>
+                  <option value="Walk-in หน้าร้าน">Walk-in หน้าร้าน</option>
+                  <option value="One2Car (วันทูคาร์)">One2Car (วันทูคาร์)</option>
+                  <option value="TaladROD (ตลาดรถ)">TaladROD (ตลาดรถ)</option>
+                  <option value="อื่นๆ">อื่นๆ</option>
+                </select>
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <label className="font-bold text-slate-700">ธนาคาร / ไฟแนนซ์ที่ยื่น</label>
+                <select
+                  value={editDealData.finance_bank}
+                  onChange={(e) => setEditDealData({ ...editDealData, finance_bank: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                >
+                  {FINANCE_BANKS.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">ราคาขาย (บาท)</label>
+                <input
+                  type="number"
+                  value={editDealData.selling_price}
+                  onChange={(e) => setEditDealData({ ...editDealData, selling_price: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">เงินดาวน์ (บาท)</label>
+                <input
+                  type="number"
+                  value={editDealData.down_payment}
+                  onChange={(e) => setEditDealData({ ...editDealData, down_payment: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">เงินจอง (บาท)</label>
+                <input
+                  type="number"
+                  value={editDealData.booking_fee}
+                  onChange={(e) => setEditDealData({ ...editDealData, booking_fee: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">ยอดจัดไฟแนนซ์ (บาท)</label>
+                <input
+                  type="number"
+                  value={editDealData.finance_amount}
+                  onChange={(e) => setEditDealData({ ...editDealData, finance_amount: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">ซับดาวน์ / หัก (บาท)</label>
+                <input
+                  type="number"
+                  value={editDealData.sub_down}
+                  onChange={(e) => setEditDealData({ ...editDealData, sub_down: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">ค่าคอมฯ ไฟแนนซ์รับ (บาท)</label>
+                <input
+                  type="number"
+                  value={editDealData.finance_com}
+                  onChange={(e) => setEditDealData({ ...editDealData, finance_com: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-emerald-700"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">วันที่ส่งมอบรถจริง</label>
+                <input
+                  type="date"
+                  value={editDealData.delivery_date}
+                  onChange={(e) => setEditDealData({ ...editDealData, delivery_date: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <label className="font-bold text-slate-700">หมายเหตุ</label>
+                <input
+                  type="text"
+                  value={editDealData.note}
+                  onChange={(e) => setEditDealData({ ...editDealData, note: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setEditingDealId(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="px-6 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white font-extrabold cursor-pointer"
+              >
+                บันทึกการแก้ไข
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {viewingDocsCar && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 print:hidden">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-purple-200 space-y-4">
