@@ -82,6 +82,8 @@ interface SalesDeal {
   sub_down?: number | null;
   finance_com?: number | null;
   delivery_date?: string | null;
+  delivery_mileage?: number | null;
+
   is_transferred?: boolean | null;
   is_finance_paid?: boolean | null;
   is_com_paid?: boolean | null;
@@ -298,6 +300,8 @@ const [newLeadNote, setNewLeadNote] = useState('');
     sub_down: '',
     finance_com: '',
     delivery_date: '',
+        delivery_mileage: '',
+
     note: '',
   });
 
@@ -318,6 +322,8 @@ const [newLeadNote, setNewLeadNote] = useState('');
       sub_down: deal.sub_down ? String(deal.sub_down) : '',
       finance_com: deal.finance_com ? String(deal.finance_com) : '',
       delivery_date: deal.delivery_date || '',
+            delivery_mileage: deal.delivery_mileage ? String(deal.delivery_mileage) : '',
+
       note: deal.note || '',
     });
   }
@@ -345,6 +351,8 @@ const [newLeadNote, setNewLeadNote] = useState('');
       sub_down: Number(editDealData.sub_down) || 0,
       finance_com: Number(editDealData.finance_com) || 0,
       delivery_date: editDealData.delivery_date.trim() || null,
+            delivery_mileage: editDealData.delivery_mileage ? Number(editDealData.delivery_mileage) : null,
+
       note: editDealData.note.trim() || null,
     };
 
@@ -792,11 +800,17 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     const targetDeal = deals.find((d) => d.id === id);
     const updatePayload: Record<string, unknown> = { deal_status: status };
 
-    if (status === 'delivered') {
+        if (status === 'delivered') {
       const defaultDate = targetDeal?.delivery_date || new Date().toISOString().split('T')[0];
       const inputDate = window.prompt('ระบุวันที่ส่งมอบรถจริง (ปี ค.ศ.-เดือน-วัน เช่น 2026-12-24):', defaultDate);
       if (inputDate === null) return;
       updatePayload.delivery_date = inputDate.trim() || defaultDate;
+
+      const defaultMileage = targetDeal?.delivery_mileage ? String(targetDeal.delivery_mileage) : '';
+      const inputMileage = window.prompt('ระบุเลขไมล์วันปล่อยรถ (กม. เช่น 45200 — เว้นว่างได้):', defaultMileage);
+      if (inputMileage !== null && inputMileage.trim() !== '') {
+        updatePayload.delivery_mileage = Number(inputMileage.replace(/,/g, '').trim()) || null;
+      }
     }
 
     setDeals((prev) =>
@@ -806,10 +820,15 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
               ...d,
               deal_status: status,
               delivery_date: (updatePayload.delivery_date as string) ?? d.delivery_date,
+              delivery_mileage:
+                updatePayload.delivery_mileage !== undefined
+                  ? (updatePayload.delivery_mileage as number | null)
+                  : d.delivery_mileage,
             }
           : d
       )
     );
+
     if (supabase) {
       await supabase.from('sales_deals').update(updatePayload).eq('id', id);
     }
@@ -2207,9 +2226,17 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                               <p>
                                 <strong>ไฟแนนซ์:</strong> {deal.finance_bank || '-'} • <strong>เซลส์:</strong> {deal.sales_person}
                               </p>
-                              {deal.delivery_date && (
-                                <p className="text-emerald-700 font-bold">✓ วันที่ส่งมอบจริง: {deal.delivery_date}</p>
+                                                            {deal.delivery_date && (
+                                <p className="text-emerald-700 font-bold">
+                                  ✓ วันที่ส่งมอบจริง: {deal.delivery_date}
+                                  {Number(deal.delivery_mileage) > 0 && (
+                                    <span className="ml-2 text-purple-900">
+                                      • เลขไมล์วันปล่อยรถ: {formatBaht(deal.delivery_mileage)} กม.
+                                    </span>
+                                  )}
+                                </p>
                               )}
+
                               {deal.note && <p className="text-slate-600">หมายเหตุ: {deal.note}</p>}
                             </div>
 
@@ -4342,6 +4369,17 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
                 />
               </div>
+                            <div className="space-y-1">
+                <label className="font-bold text-slate-700">เลขไมล์วันปล่อยรถ (กม.)</label>
+                <input
+                  type="number"
+                  value={editDealData.delivery_mileage}
+                  onChange={(e) => setEditDealData({ ...editDealData, delivery_mileage: e.target.value })}
+                  placeholder="เช่น 45200"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-purple-950"
+                />
+              </div>
+
               <div className="space-y-1 sm:col-span-2">
                 <label className="font-bold text-slate-700">หมายเหตุ</label>
                 <input
