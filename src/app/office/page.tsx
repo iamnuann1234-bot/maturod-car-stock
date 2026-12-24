@@ -2419,41 +2419,56 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
         </div>
       </div>
 
-      {/* การ์ดสรุป 4 ใบ */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
-          <p className="text-xs font-bold text-emerald-700">ปล่อยรถสำเร็จ (คัน)</p>
-          <p className="text-2xl font-black text-emerald-950 mt-1">{currentStats.delivered.length} คัน</p>
-          {renderGrowthBadge(currentStats.delivered.length, prevStats?.delivered.length)}
-        </div>
+           {/* การ์ดสรุป 4 ใบ (พร้อมยอดเฉลี่ยต่อคัน) */}
+      {(() => {
+        const deliveredCount = currentStats.delivered.length;
+        const avgSalesPerCar = deliveredCount > 0 ? Math.round(currentStats.totalSales / deliveredCount) : 0;
+        const avgProfitPerCar = deliveredCount > 0 ? Math.round(currentStats.netProfit / deliveredCount) : 0;
 
-        <div className="rounded-2xl bg-purple-50 border border-purple-200 p-4">
-          <p className="text-xs font-bold text-purple-700">ยอดขายปล่อยรถรวม</p>
-          <p className="text-xl font-black text-purple-950 mt-1">{formatBaht(currentStats.totalSales)} บ.</p>
-          {renderGrowthBadge(currentStats.totalSales, prevStats?.totalSales)}
-        </div>
+        return (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
+              <p className="text-xs font-bold text-emerald-700">ปล่อยรถสำเร็จ (คัน)</p>
+              <p className="text-2xl font-black text-emerald-950 mt-1">{deliveredCount} คัน</p>
+              {renderGrowthBadge(deliveredCount, prevStats?.delivered.length)}
+            </div>
 
-        <div className="rounded-2xl bg-sky-50 border border-sky-200 p-4">
-          <p className="text-xs font-bold text-sky-700">เงินเข้าบัญชีสุทธิ (Net Cash In)</p>
-          <p className="text-xl font-black text-sky-950 mt-1">{formatBaht(currentStats.netCashIn)} บ.</p>
-          {renderGrowthBadge(currentStats.netCashIn, prevStats?.netCashIn)}
-        </div>
+            <div className="rounded-2xl bg-purple-50 border border-purple-200 p-4">
+              <p className="text-xs font-bold text-purple-700">ยอดขายปล่อยรถรวม</p>
+              <p className="text-xl font-black text-purple-950 mt-1">{formatBaht(currentStats.totalSales)} บ.</p>
+              <p className="text-[11px] font-bold text-purple-800 mt-0.5">
+                เฉลี่ย {formatBaht(avgSalesPerCar)} บ./คัน
+              </p>
+              {renderGrowthBadge(currentStats.totalSales, prevStats?.totalSales)}
+            </div>
 
-        {isOwner ? (
-          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
-            <p className="text-xs font-bold text-amber-800">กำไรสุทธิรวม (หลังหักทุน+ซ่อม)</p>
-            <p className={`text-xl font-black mt-1 ${currentStats.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-              {currentStats.netProfit >= 0 ? '+' : ''}{formatBaht(currentStats.netProfit)} บ.
-            </p>
-            {renderGrowthBadge(currentStats.netProfit, prevStats?.netProfit)}
+            <div className="rounded-2xl bg-sky-50 border border-sky-200 p-4">
+              <p className="text-xs font-bold text-sky-700">เงินเข้าบัญชีสุทธิ (Net Cash In)</p>
+              <p className="text-xl font-black text-sky-950 mt-1">{formatBaht(currentStats.netCashIn)} บ.</p>
+              {renderGrowthBadge(currentStats.netCashIn, prevStats?.netCashIn)}
+            </div>
+
+            {isOwner ? (
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
+                <p className="text-xs font-bold text-amber-800">กำไรสุทธิรวม (หลังหักทุน+ซ่อม)</p>
+                <p className={`text-xl font-black mt-1 ${currentStats.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                  {currentStats.netProfit >= 0 ? '+' : ''}{formatBaht(currentStats.netProfit)} บ.
+                </p>
+                <p className="text-[11px] font-bold text-amber-900 mt-0.5">
+                  กำไรเฉลี่ย {formatBaht(avgProfitPerCar)} บ./คัน
+                </p>
+                {renderGrowthBadge(currentStats.netProfit, prevStats?.netProfit)}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
+                <p className="text-xs font-bold text-amber-800">เคสรอส่งมอบ / จัดไฟแนนซ์</p>
+                <p className="text-2xl font-black text-amber-950 mt-1">{currentStats.activeCount} เคส</p>
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
-            <p className="text-xs font-bold text-amber-800">เคสรอส่งมอบ / จัดไฟแนนซ์</p>
-            <p className="text-2xl font-black text-amber-950 mt-1">{currentStats.activeCount} เคส</p>
-          </div>
-        )}
-      </div>
+        );
+      })()}
+
       {/* ตารางเปรียบเทียบ Q1-Q4 และ YoY */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* ตารางสรุปรายไตรมาส Q1-Q4 */}
@@ -2636,6 +2651,69 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           </table>
         </div>
       </div>
+      {/* ตารางสรุปยอดจัดไฟแนนซ์ & ค่าคอมฯ แยกตามธนาคาร */}
+      {(() => {
+        const bankSummaryMap = currentStats.delivered.reduce<
+          Record<string, { count: number; financeTotal: number; comTotal: number; salesTotal: number }>
+        >((acc, d) => {
+          const bankName = (d.finance_bank || 'ไม่ระบุธนาคาร').trim();
+          if (!acc[bankName]) acc[bankName] = { count: 0, financeTotal: 0, comTotal: 0, salesTotal: 0 };
+          acc[bankName].count += 1;
+          acc[bankName].financeTotal += Number(d.finance_amount) || 0;
+          acc[bankName].comTotal += Number(d.finance_com) || 0;
+          acc[bankName].salesTotal += Number(d.selling_price) || 0;
+          return acc;
+        }, {});
+
+        const bankEntries = Object.entries(bankSummaryMap).sort((a, b) => b[1].count - a[1].count);
+
+        return (
+          <div className="rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="bg-emerald-950 text-white px-4 py-2.5 text-xs font-extrabold">
+              สรุปยอดจัดไฟแนนซ์ & ค่าคอมมิชชัน แยกตามธนาคาร / ประเภทการซื้อ
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700 border-b">
+                    <th className="p-2.5">ธนาคาร / ประเภทการซื้อ</th>
+                    <th className="p-2.5 text-center">จำนวนเคส</th>
+                    <th className="p-2.5 text-right">ยอดขายรวม</th>
+                    <th className="p-2.5 text-right">ยอดจัดไฟแนนซ์รวม</th>
+                    {isOwner && <th className="p-2.5 text-right">ค่าคอมฯ ไฟแนนซ์รับ</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {bankEntries.length === 0 ? (
+                    <tr>
+                      <td colSpan={isOwner ? 5 : 4} className="p-4 text-center text-slate-400">
+                        ยังไม่มีข้อมูลการส่งมอบในช่วงเวลานี้
+                      </td>
+                    </tr>
+                  ) : (
+                    bankEntries.map(([bName, info]) => (
+                      <tr key={bName} className="hover:bg-emerald-50/40">
+                        <td className="p-2.5 font-extrabold text-emerald-950">{bName}</td>
+                        <td className="p-2.5 text-center font-bold">{info.count} คัน</td>
+                        <td className="p-2.5 text-right">{formatBaht(info.salesTotal)} บ.</td>
+                        <td className="p-2.5 text-right text-sky-800 font-semibold">
+                          {info.financeTotal > 0 ? `${formatBaht(info.financeTotal)} บ.` : '-'}
+                        </td>
+                        {isOwner && (
+                          <td className="p-2.5 text-right font-extrabold text-emerald-700">
+                            {info.comTotal > 0 ? `+${formatBaht(info.comTotal)} บ.` : '-'}
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
+
 
       {/* ช่องค้นหา + กรองเซลส์ */}
       <div className="flex flex-col sm:flex-row gap-2.5 print:hidden">
@@ -2861,6 +2939,57 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
         );
       })()}
 
+      {/* แถบสรุปสถิติลูกค้า & คิวติดตามด่วน (CRM Summary Cards) */}
+      {(() => {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const newTodayCount = crmLeads.filter((l) => l.contact_date === todayStr).length;
+        const urgentFollowupCount = crmLeads.filter((l) => {
+          if (!l.next_followup_date || l.lead_status === 'closed' || l.lead_status === 'not_interested') return false;
+          return l.next_followup_date <= todayStr;
+        }).length;
+        const closedCount = crmLeads.filter((l) => l.lead_status === 'closed').length;
+        const conversionRate = crmLeads.length > 0 ? Math.round((closedCount / crmLeads.length) * 100) : 0;
+
+        return (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-2xl bg-sky-50 border border-sky-200 p-4">
+              <p className="text-xs font-bold text-sky-700">ลูกค้าติดต่อใหม่วันนี้</p>
+              <p className="text-2xl font-black text-sky-950 mt-1">{newTodayCount} ราย</p>
+              <p className="text-[11px] font-semibold text-sky-800 mt-0.5">
+                จากลูกค้าทั้งหมด {crmLeads.length} ราย
+              </p>
+            </div>
+
+            <div className={`rounded-2xl border p-4 ${urgentFollowupCount > 0 ? 'bg-rose-50 border-rose-300' : 'bg-slate-50 border-slate-200'}`}>
+              <p className={`text-xs font-bold ${urgentFollowupCount > 0 ? 'text-rose-700' : 'text-slate-600'}`}>
+                ต้องติดตามด่วน (วันนี้ / เลยกำหนด)
+              </p>
+              <p className={`text-2xl font-black mt-1 ${urgentFollowupCount > 0 ? 'text-rose-700' : 'text-slate-800'}`}>
+                {urgentFollowupCount} ราย
+              </p>
+              <p className={`text-[11px] font-bold mt-0.5 ${urgentFollowupCount > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+                {urgentFollowupCount > 0 ? '⚠️ รีบติดต่อกลับลูกค้าทันที' : '✓ ไม่มีคิวติดตามค้าง'}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
+              <p className="text-xs font-bold text-emerald-700">ปิดการขายสำเร็จ (CRM)</p>
+              <p className="text-2xl font-black text-emerald-950 mt-1">{closedCount} ราย</p>
+              <p className="text-[11px] font-semibold text-emerald-800 mt-0.5">
+                พร้อมส่งข้อมูลไปหน้างานขาย
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
+              <p className="text-xs font-bold text-amber-800">อัตราปิดการขาย (Conversion)</p>
+              <p className="text-2xl font-black text-amber-950 mt-1">{conversionRate}%</p>
+              <p className="text-[11px] font-semibold text-amber-900 mt-0.5">
+                เทียบจากยอดลูกค้าทักทั้งหมด
+              </p>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ฟอร์มเพิ่มรายชื่อลูกค้าใหม่ (รวมช่องทางการติดต่อ) */}
       <form onSubmit={handleAddCrmLead} className="rounded-2xl bg-sky-50/70 border border-sky-200 p-4 space-y-3">
