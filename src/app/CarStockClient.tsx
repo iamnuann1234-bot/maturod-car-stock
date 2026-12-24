@@ -632,6 +632,13 @@ export default function CarStockClient() {
   const [transmissionInput, setTransmissionInput] = useState('เกียร์ออโต้');
   const [fuelInput, setFuelInput] = useState('');
   const [plateInput, setPlateInput] = useState('');
+    const [costPriceInput, setCostPriceInput] = useState('');
+  const [repairBudgetInput, setRepairBudgetInput] = useState('');
+  const [intakeDateInput, setIntakeDateInput] = useState(() => new Date().toISOString().split('T')[0]);
+  const [internalDocsInput, setInternalDocsInput] = useState<{ name: string; url: string; type: string; uploaded_at: string }[]>([]);
+  const [uploadingInternalDoc, setUploadingInternalDoc] = useState(false);
+  const internalDocInputRef = React.useRef<HTMLInputElement | null>(null);
+
   const [statusInput, setStatusInput] = useState<CarStatus>('available');
     const [noteInput, setNoteInput] = useState('');
 
@@ -1434,6 +1441,39 @@ export default function CarStockClient() {
     }
   }
 
+    async function handleInternalDocUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = e.target.files;
+    if (!files || files.length === 0 || !supabase) return;
+    setUploadingInternalDoc(true);
+    try {
+      const uploaded: { name: string; url: string; type: string; uploaded_at: string }[] = [];
+      for (const file of Array.from(files)) {
+        const ext = file.name.split('.').pop() || 'file';
+        const safePath = `internal-docs/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error: upErr } = await supabase.storage
+          .from('car-images')
+          .upload(safePath, file, { upsert: true });
+        if (!upErr) {
+          const { data: pubData } = supabase.storage.from('car-images').getPublicUrl(safePath);
+          if (pubData?.publicUrl) {
+            uploaded.push({
+              name: file.name,
+              url: pubData.publicUrl,
+              type: file.type || ext,
+              uploaded_at: new Date().toISOString(),
+            });
+          }
+        }
+      }
+      if (uploaded.length > 0) {
+        setInternalDocsInput((prev) => [...prev, ...uploaded]);
+      }
+    } finally {
+      setUploadingInternalDoc(false);
+      if (internalDocInputRef.current) internalDocInputRef.current.value = '';
+    }
+  }
+
   async function handleAddCar(e: React.FormEvent) {
     e.preventDefault();
     if (!isAdmin || !supabase) return;
@@ -1447,14 +1487,13 @@ export default function CarStockClient() {
       `MT-${String(cars.length + 1).padStart(3, '0')}`;
 
     const newCar: Car = {
-            id: crypto.randomUUID(),
+      id: crypto.randomUUID(),
       car_code: autoCode,
       body_type: bodyTypeInput,
       brand: brandInput.trim(),
       model: modelInput.trim(),
       year: Number(yearInput) || 2023,
       registration_year: regYearInput.trim() ? Number(regYearInput.trim()) : null,
-
       color: colorInput.trim() || 'ไม่ระบุสี',
       mileage: Number(mileageInput) || 0,
       price: Number(priceInput) || 0,
@@ -1476,8 +1515,7 @@ export default function CarStockClient() {
       brand: newCar.brand,
       model: newCar.model,
       year: newCar.year,
-              registration_year: newCar.registration_year ?? null,
-
+      registration_year: newCar.registration_year ?? null,
       color: newCar.color,
       mileage: newCar.mileage,
       price: newCar.price,
@@ -1489,6 +1527,10 @@ export default function CarStockClient() {
       note: newCar.note,
       image_url: newCar.image_url,
       images: newCar.images,
+      cost_price: costPriceInput ? Number(costPriceInput) : 0,
+      repair_budget: repairBudgetInput ? Number(repairBudgetInput) : 0,
+      intake_date: intakeDateInput || new Date().toISOString().split('T')[0],
+      internal_docs: internalDocsInput,
       created_at: newCar.created_at,
     });
 
@@ -1512,6 +1554,10 @@ export default function CarStockClient() {
     setPriceInput('');
     setInstallmentInput('');
     setPlateInput('');
+    setCostPriceInput('');
+    setRepairBudgetInput('');
+    setIntakeDateInput(new Date().toISOString().split('T')[0]);
+    setInternalDocsInput([]);
     setNoteInput('');
     setImageListInput([]);
     setImageError('');
@@ -1520,6 +1566,7 @@ export default function CarStockClient() {
       fileInputRef.current.value = '';
     }
   }
+
 
   async function handleStatusChange(id: string, nextStatus: CarStatus) {
     if (!isAdmin || !supabase) return;
@@ -2097,6 +2144,111 @@ export default function CarStockClient() {
                     onChange={(e) => setPlateInput(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                   />
+                </div>
+                <div className="sm:col-span-2 lg:col-span-4 rounded-2xl border border-amber-300 bg-amber-50/50 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-extrabold text-purple-950">
+                      ข้อมูลต้นทุน & เอกสารภายใน (สำหรับสำนักงาน — ไม่แสดงบนหน้าเว็บลูกค้า)
+                    </p>
+                    <span className="text-[11px] font-bold text-amber-800">
+                      * เว้นว่างได้ สามารถไปกรอกย้อนหลังในหน้า Office ได้
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        ราคาทุนรับเข้า (บาท)
+                      </label>
+                      <input
+                        type="number"
+                        placeholder="เช่น 380000"
+                        value={costPriceInput}
+                        onChange={(e) => setCostPriceInput(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        งบเก็บงานตั้งต้น (บาท)
+                      </label>
+                      <input
+                        type="number"
+                        placeholder="เช่น 15000"
+                        value={repairBudgetInput}
+                        onChange={(e) => setRepairBudgetInput(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        วันที่รับรถเข้าสต๊อก
+                      </label>
+                      <input
+                        type="date"
+                        value={intakeDateInput}
+                        onChange={(e) => setIntakeDateInput(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 pt-1">
+                    <label className="block text-xs font-bold text-slate-700">
+                      แนบเอกสารภายในรถ (สำเนาเล่มทะเบียน, หน้าป้ายภาษี, บุ๊คเซอร์วิส — PDF / รูปภาพ)
+                    </label>
+                    <input
+                      ref={internalDocInputRef}
+                      type="file"
+                      accept="image/*,.pdf"
+                      multiple
+                      onChange={handleInternalDocUpload}
+                      className="hidden"
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={uploadingInternalDoc}
+                        onClick={() => internalDocInputRef.current?.click()}
+                        className="px-3.5 py-2 rounded-xl border border-indigo-400 bg-indigo-50 hover:bg-indigo-100 text-indigo-950 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                      >
+                        {uploadingInternalDoc
+                          ? 'กำลังอัปโหลดเอกสาร...'
+                          : '📁 + เลือกไฟล์เอกสารภายใน (เล่ม/ภาษี/ประวัติ)'}
+                      </button>
+                      {internalDocsInput.length > 0 && (
+                        <span className="text-xs font-bold text-emerald-700">
+                          ✓ แนบแล้ว {internalDocsInput.length} ไฟล์
+                        </span>
+                      )}
+                    </div>
+
+                    {internalDocsInput.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {internalDocsInput.map((doc, dIdx) => (
+                          <div
+                            key={dIdx}
+                            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs"
+                          >
+                            <span className="font-bold text-slate-800 truncate max-w-[200px]">
+                              📄 {doc.name}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setInternalDocsInput((prev) => prev.filter((_, i) => i !== dIdx))
+                              }
+                              className="text-rose-600 hover:text-rose-800 font-extrabold cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="space-y-2 sm:col-span-2 lg:col-span-3">
