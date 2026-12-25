@@ -81,6 +81,8 @@ interface SalesDeal {
   finance_amount?: number | null;
   sub_down?: number | null;
   finance_com?: number | null;
+    transfer_fee?: number | null;
+
   delivery_date?: string | null;
   delivery_mileage?: number | null;
 
@@ -279,6 +281,8 @@ const [newLeadNote, setNewLeadNote] = useState('');
   const [dealFinanceAmount, setDealFinanceAmount] = useState('');
   const [dealSubDown, setDealSubDown] = useState('');
   const [dealFinanceCom, setDealFinanceCom] = useState('');
+    const [dealTransferFee, setDealTransferFee] = useState('');
+
     const [dealBookingDate, setDealBookingDate] = useState(() => new Date().toISOString().split('T')[0]);
 
 
@@ -769,6 +773,8 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
         finance_amount: Number(dealFinanceAmount) || 0,
         sub_down: Number(dealSubDown) || 0,
         finance_com: Number(dealFinanceCom) || 0,
+              transfer_fee: Number(dealTransferFee) || 0,
+
         finance_bank: dealBank,
         customer_name: dealCustomerName.trim(),
         customer_phone: dealCustomerPhone.trim() || '-',
@@ -793,6 +799,8 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       setDealFinanceAmount('');
       setDealSubDown('');
       setDealFinanceCom('');
+      setDealTransferFee('');
+
       setDealCustomerName('');
       setDealCustomerPhone('');
       setDealNote('');
@@ -2110,6 +2118,16 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
                   />
                 </div>
+<div className="space-y-1">
+  <label className="font-bold text-slate-700">ค่าโอน (บาท)</label>
+  <input
+    type="number"
+    value={dealTransferFee}
+    onChange={(e) => setDealTransferFee(e.target.value)}
+    placeholder="ค่าโอน (บาท)"
+    className="w-full px-3 py-2.5 rounded-xl border border-slate-300"
+  />
+</div>
 
 
               </div>
