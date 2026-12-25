@@ -28,6 +28,8 @@ interface Car {
   image_url?: string | null;
   images?: string[] | string | null;
   created_at?: string;
+    internal_docs?: InternalDocItem[] | null;
+
 }
 
 interface PromoConfig {
@@ -444,10 +446,19 @@ function PhoneIcon({ className = 'w-4 h-4 shrink-0' }: { className?: string }) {
     </svg>
   );
 }
+type InternalDocItem = {
+  name: string;
+  url: string;
+  type?: string;
+  uploaded_at?: string;
+};
 
 export default function CarStockClient() {
 
   const [cars, setCars] = useState<Car[]>([]);
+  const [editInternalDocs, setEditInternalDocs] = useState<InternalDocItem[]>([]);
+const [isUploadingEditDoc, setIsUploadingEditDoc] = useState(false);
+
   const [promo, setPromo] = useState<PromoConfig>(DEFAULT_PROMO);
   const [promoImgBroken, setPromoImgBroken] = useState(false);
   const [promoSavedNotice, setPromoSavedNotice] = useState(false);
@@ -1294,6 +1305,8 @@ export default function CarStockClient() {
     setEditNote(car.note || '');
     setEditImages(getCarImages(car));
     setEditImageError('');
+    setEditInternalDocs(Array.isArray(car.internal_docs) ? car.internal_docs : []);
+
   }
 
   function handleEditImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1315,6 +1328,51 @@ export default function CarStockClient() {
   function handleRemoveEditImageAt(index: number) {
     setEditImages((prev) => prev.filter((_, idx) => idx !== index));
   }
+async function handleUploadEditDocs(e: React.ChangeEvent<HTMLInputElement>) {
+  const files = e.target.files;
+  if (!files || files.length === 0 || !supabase) return;
+
+  setIsUploadingEditDoc(true);
+  const uploadedList: InternalDocItem[] = [];
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    const fileExt = file.name.split('.').pop();
+    const safeFileName = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
+    const filePath = `internal/${safeFileName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('car-docs')
+      .upload(filePath, file);
+
+    if (uploadError) {
+      alert(`อัปโหลดไฟล์ "${file.name}" ไม่สำเร็จ: ${uploadError.message}`);
+      continue;
+    }
+
+    const { data: publicUrlData } = supabase.storage
+      .from('car-docs')
+      .getPublicUrl(filePath);
+
+    uploadedList.push({
+      name: file.name,
+      url: publicUrlData.publicUrl,
+      type: file.type,
+      uploaded_at: new Date().toISOString(),
+    });
+  }
+
+  if (uploadedList.length > 0) {
+    setEditInternalDocs((prev) => [...prev, ...uploadedList]);
+  }
+
+  setIsUploadingEditDoc(false);
+  e.target.value = '';
+}
+
+function handleRemoveEditDoc(index: number) {
+  setEditInternalDocs((prev) => prev.filter((_, idx) => idx !== index));
+}
 
   async function handleSaveEditedCar(e: React.FormEvent) {
     e.preventDefault();
@@ -1343,6 +1401,8 @@ export default function CarStockClient() {
       note: editNote.trim() || null,
       image_url: editImages[0] || null,
       images: editImages,
+          internal_docs: editInternalDocs,
+
     };
 
     const { error } = await supabase
@@ -1366,6 +1426,8 @@ export default function CarStockClient() {
         note: updatedCar.note,
         image_url: updatedCar.image_url,
         images: updatedCar.images,
+        internal_docs: updatedCar.internal_docs,
+
       })
       .eq('id', editingCarId);
 
@@ -3863,6 +3925,57 @@ export default function CarStockClient() {
                   </p>
                 )}
               </div>
+{/* แนบเอกสารภายในรถ (เฉพาะพนักงาน) */}
+<div className="sm:col-span-2 rounded-xl border border-indigo-200 bg-indigo-50/50 p-4">
+  <div className="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <p className="text-xs font-bold text-indigo-950">
+        📁 เอกสารภายใน (เฉพาะพนักงาน — ไม่แสดงบนหน้าเว็บลูกค้า)
+      </p>
+      <p className="text-[11px] text-slate-600">
+        อัปโหลดสำเนาเล่มทะเบียน, หน้าป้ายภาษี, บุ๊คเซอร์วิส (รองรับไฟล์รูปภาพ และ PDF)
+      </p>
+    </div>
+    <label className="cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+      {isUploadingEditDoc ? 'กำลังอัปโหลด...' : '+ เลือกไฟล์อัปโหลด'}
+      <input
+        type="file"
+        multiple
+        accept="image/*,.pdf"
+        onChange={handleUploadEditDocs}
+        disabled={isUploadingEditDoc}
+        className="hidden"
+      />
+    </label>
+  </div>
+
+  {editInternalDocs.length > 0 && (
+    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+      {editInternalDocs.map((doc, idx) => (
+        <div
+          key={idx}
+          className="flex items-center justify-between rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs"
+        >
+          <a
+            href={doc.url}
+            target="_blank"
+            rel="noreferrer"
+            className="truncate font-medium text-indigo-700 hover:underline"
+          >
+            📄 {doc.name}
+          </a>
+          <button
+            type="button"
+            onClick={() => handleRemoveEditDoc(idx)}
+            className="ml-2 shrink-0 font-semibold text-rose-600 hover:text-rose-800"
+          >
+            ลบ
+          </button>
+        </div>
+      ))}
+    </div>
+  )}
+</div>
 
               <div className="sm:col-span-2 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">

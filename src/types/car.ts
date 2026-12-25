@@ -11,6 +11,9 @@ export interface CarItem {
   status?: string;
   image_url?: string;
   description?: string;
+internal_docs?: { name: string; url: string }[];
+
+  
 }
 
 export function formatBaht(value: number | string | undefined): string {
