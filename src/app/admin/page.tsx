@@ -36,7 +36,20 @@ const getInitialForm = () => ({
   description: "",
 });
 
+interface AdminSessionUser {
+  name: string;
+  role: "owner" | "staff";
+  roleLabel: string;
+}
+
+const OFFICE_SESSION_KEY = "maturod_office_user_v1";
+
 export default function AdminPage() {
+  const [currentUser, setCurrentUser] = useState<AdminSessionUser | null>(null);
+  const [passInput, setPassInput] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [checkingAuth, setCheckingAuth] = useState(true);
+
   const [cars, setCars] = useState<CarItemExtended[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -45,6 +58,63 @@ export default function AdminPage() {
   const [form, setForm] = useState(getInitialForm());
   const [internalDocs, setInternalDocs] = useState<InternalDoc[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem(OFFICE_SESSION_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.name && parsed?.role) {
+          setCurrentUser(parsed);
+        }
+      }
+    } catch {}
+    setCheckingAuth(false);
+  }, []);
+
+  async function handleAdminLogin(e: FormEvent) {
+    e.preventDefault();
+    const code = passInput.trim();
+    if (!code) return;
+
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      setLoginError("ไม่พบการเชื่อมต่อฐานข้อมูล Supabase");
+      return;
+    }
+
+    const { data } = await supabase
+      .from("office_users")
+      .select("*")
+      .eq("passcode", code)
+      .maybeSingle();
+
+    if (!data) {
+      setLoginError("รหัสผ่านไม่ถูกต้อง กรุณาใช้รหัสผ่านเดียวกับระบบสำนักงาน");
+      return;
+    }
+
+    const isOwner = data.role === "admin" || data.role === "owner";
+    const userObj: AdminSessionUser = {
+      name: data.name,
+      role: isOwner ? "owner" : "staff",
+      roleLabel: isOwner ? "ผู้บริหาร / เจ้าของ" : "ฝ่ายขาย / สำนักงาน",
+    };
+
+    setCurrentUser(userObj);
+    setPassInput("");
+    setLoginError("");
+    try {
+      window.sessionStorage.setItem(OFFICE_SESSION_KEY, JSON.stringify(userObj));
+    } catch {}
+  }
+
+  function handleAdminLogout() {
+    setCurrentUser(null);
+    try {
+      window.sessionStorage.removeItem(OFFICE_SESSION_KEY);
+    } catch {}
+  }
 
   const fetchCars = useCallback(async () => {
     setLoading(true);
@@ -71,8 +141,11 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    fetchCars();
-  }, [fetchCars]);
+    if (currentUser) {
+      fetchCars();
+    }
+  }, [currentUser, fetchCars]);
+
   async function handleUploadInternalDocs(e: ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -246,22 +319,91 @@ export default function AdminPage() {
     if (editingId === id) handleCancelEdit();
     await fetchCars();
   }
+    if (checkingAuth) {
+    return (
+      <div className="min-h-screen bg-purple-950 flex items-center justify-center text-white text-sm font-bold">
+        กำลังตรวจสอบสิทธิ์เข้าใช้งาน...
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen bg-purple-950 flex items-center justify-center p-4">
+        <form
+          onSubmit={handleAdminLogin}
+          className="bg-white rounded-3xl max-w-md w-full p-7 shadow-2xl border-2 border-amber-300 space-y-5 text-slate-900"
+        >
+          <div className="text-center space-y-1">
+            <span className="inline-block text-[11px] font-extrabold px-3 py-0.5 rounded-full bg-purple-100 text-purple-900">
+              MATUROD STOCK ADMIN
+            </span>
+            <h1 className="text-2xl font-extrabold text-slate-950">ระบบจัดการสต็อกรถยนต์</h1>
+            <p className="text-xs text-slate-500">ใช้รหัสผ่านเดียวกับระบบสำนักงาน (Office)</p>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-700">รหัสผ่านเข้าใช้งาน (Passcode)</label>
+            <input
+              type="password"
+              value={passInput}
+              onChange={(e) => setPassInput(e.target.value)}
+              placeholder="กรอกรหัสผ่านของคุณ..."
+              required
+              autoFocus
+              className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-purple-700"
+            />
+            {loginError && <p className="text-xs font-bold text-rose-600">{loginError}</p>}
+          </div>
+          <button
+            type="submit"
+            className="w-full py-3 rounded-xl bg-purple-900 hover:bg-purple-800 text-white font-extrabold text-sm cursor-pointer"
+          >
+            เข้าสู่ระบบจัดการสต็อก
+          </button>
+          <div className="text-center">
+            <a href="/" className="text-xs font-semibold text-purple-800 hover:underline">
+              ← กลับหน้าสต๊อกรถหน้าร้าน
+            </a>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
       <div className="mx-auto max-w-5xl space-y-8 px-4 py-8">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-purple-950 px-6 py-5 text-white">
           <div>
-            <p className="text-xs uppercase tracking-wider text-purple-200">MATUROD CAR CENTER</p>
+            <p className="text-xs uppercase tracking-wider text-purple-200">
+              MATUROD CAR CENTER • ผู้ใช้งาน: {currentUser.name}
+            </p>
             <h1 className="text-2xl font-bold">ระบบจัดการสต็อกรถยนต์ (Admin)</h1>
           </div>
-          <button
-            type="button"
-            onClick={fetchCars}
-            className="rounded-xl bg-white/15 px-4 py-2 text-sm font-medium hover:bg-white/25"
-          >
-            รีเฟรชข้อมูล
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/office"
+              className="rounded-xl bg-amber-400 px-4 py-2 text-sm font-bold text-purple-950 hover:bg-amber-300"
+            >
+              ไปหน้าสำนักงาน
+            </a>
+            <button
+              type="button"
+              onClick={fetchCars}
+              className="rounded-xl bg-white/15 px-4 py-2 text-sm font-medium hover:bg-white/25 cursor-pointer"
+            >
+              รีเฟรชข้อมูล
+            </button>
+            <button
+              type="button"
+              onClick={handleAdminLogout}
+              className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold hover:bg-rose-700 cursor-pointer"
+            >
+              ออกจากระบบ
+            </button>
+          </div>
         </div>
+
 
         {message && (
           <div className="rounded-xl border border-purple-200 bg-purple-50 px-4 py-3 text-sm text-purple-950">
