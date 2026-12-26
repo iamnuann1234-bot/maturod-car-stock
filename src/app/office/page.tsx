@@ -2403,13 +2403,23 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
   const isOwner = currentUser.role === 'owner';
   const getDealDateStr = (d: SalesDeal) => d.delivery_date || (d.created_at ? String(d.created_at).slice(0, 10) : '');
 
-  const availableYears = Array.from(
-    new Set(deals.map((d) => getDealDateStr(d).slice(0, 4)).filter((y) => y.length === 4))
-  ).sort((a, b) => b.localeCompare(a));
-
-  const formatMonthThai = (m: string) => {
-    const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-    return months[Number(m) - 1] || m;
+   // === ข้อมูลสรุปรายเดือน ปี 2568 (ค.ศ. 2025) ===
+  const HISTORICAL_2025_MONTHLY: Record<
+    string,
+    { count: number; sales: number; expense: number; netCash: number }
+  > = {
+    '01': { count: 12, sales: 3666000, expense: 10000, netCash: 3676000 }, // ม.ค.
+    '02': { count: 10, sales: 3036430, expense: 23000, netCash: 3059430 }, // ก.พ.
+    '03': { count: 12, sales: 2895000, expense: 25000, netCash: 2920000 }, // มี.ค.
+    '04': { count: 9, sales: 2190000, expense: 13000, netCash: 2203000 },  // เม.ย.
+    '05': { count: 8, sales: 2195350, expense: 10000, netCash: 2205350 },  // พ.ค.
+    '06': { count: 6, sales: 2245000, expense: 5000, netCash: 2250000 },   // มิ.ย.
+    '07': { count: 12, sales: 3378000, expense: 10000, netCash: 3388000 }, // ก.ค.
+    '08': { count: 9, sales: 2489000, expense: 15000, netCash: 2504000 },  // ส.ค.
+    '09': { count: 14, sales: 4098160, expense: 20000, netCash: 4118160 }, // ก.ย.
+    '10': { count: 5, sales: 1429000, expense: 5000, netCash: 1434000 },   // ต.ค.
+    '11': { count: 4, sales: 933000, expense: 5000, netCash: 938000 },     // พ.ย.
+    '12': { count: 12, sales: 4205938, expense: 4000, netCash: 4209938 },  // ธ.ค.
   };
 
   const getQuarter = (monthStr: string) => {
@@ -2419,6 +2429,41 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     if (m >= 7 && m <= 9) return 'Q3';
     if (m >= 10 && m <= 12) return 'Q4';
     return '';
+  };
+
+  const getHistorical2025Stats = (yearVal: string, periodVal: string) => {
+    if (yearVal !== 'all' && yearVal !== '2025') {
+      return { count: 0, sales: 0, expense: 0, netCash: 0 };
+    }
+    const targetMonths = Object.keys(HISTORICAL_2025_MONTHLY).filter((m) => {
+      if (periodVal === 'all') return true;
+      if (['Q1', 'Q2', 'Q3', 'Q4'].includes(periodVal)) return getQuarter(m) === periodVal;
+      return m === periodVal;
+    });
+    return targetMonths.reduce(
+      (acc, m) => {
+        const row = HISTORICAL_2025_MONTHLY[m];
+        return {
+          count: acc.count + row.count,
+          sales: acc.sales + row.sales,
+          expense: acc.expense + row.expense,
+          netCash: acc.netCash + row.netCash,
+        };
+      },
+      { count: 0, sales: 0, expense: 0, netCash: 0 }
+    );
+  };
+
+  const availableYears = Array.from(
+    new Set([
+      '2025',
+      ...deals.map((d) => getDealDateStr(d).slice(0, 4)).filter((y) => y.length === 4),
+    ])
+  ).sort((a, b) => b.localeCompare(a));
+
+  const formatMonthThai = (m: string) => {
+    const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    return months[Number(m) - 1] || m;
   };
 
   const matchYearAndPeriod = (d: SalesDeal, yearVal: string, periodVal: string) => {
@@ -2431,17 +2476,24 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     if (['Q1', 'Q2', 'Q3', 'Q4'].includes(periodVal)) return getQuarter(m) === periodVal;
     return m === periodVal;
   };
-
-  const calcMetrics = (list: SalesDeal[]) => {
+  const calcMetrics = (list: SalesDeal[], yearVal = 'all', periodVal = 'all') => {
     const delivered = list.filter((d) => d.deal_status === 'delivered');
     const activeCount = list.filter((d) => ['booked', 'submitted_finance', 'approved'].includes(d.deal_status)).length;
-    const totalSales = delivered.reduce((s, d) => s + (Number(d.selling_price) || 0), 0);
+    const hist = getHistorical2025Stats(yearVal, periodVal);
+
+    const totalCount = delivered.length + hist.count;
+    const totalSales = delivered.reduce((s, d) => s + (Number(d.selling_price) || 0), 0) + hist.sales;
     const totalDown = delivered.reduce((s, d) => s + (Number(d.down_payment) || 0), 0);
 
-    const netCashIn = delivered.reduce((s, d) => {
-      const cashPart = (Number(d.down_payment) || 0) + (Number(d.finance_amount) || 0) + (Number(d.finance_com) || 0) - (Number(d.sub_down) || 0);
-      return s + (cashPart > 0 ? cashPart : Number(d.selling_price) || 0);
-    }, 0);
+    const netCashIn =
+      delivered.reduce((s, d) => {
+        const cashPart =
+          (Number(d.down_payment) || 0) +
+          (Number(d.finance_amount) || 0) +
+          (Number(d.finance_com) || 0) -
+          (Number(d.sub_down) || 0);
+        return s + (cashPart > 0 ? cashPart : Number(d.selling_price) || 0);
+      }, 0) + hist.netCash;
 
     const netProfit = delivered.reduce((s, d) => {
       const codeKey = d.car_code?.trim().toUpperCase() || '';
@@ -2453,11 +2505,11 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       return s + (soldPrice - baseCost - repairCost + extraNet);
     }, 0);
 
-    return { delivered, activeCount, totalSales, totalDown, netCashIn, netProfit };
+    return { delivered, totalCount, activeCount, totalSales, totalDown, netCashIn, netProfit, histExpense: hist.expense };
   };
 
   const dealsInPeriod = deals.filter((d) => matchYearAndPeriod(d, salesYearFilter, salesPeriodFilter));
-  const currentStats = calcMetrics(dealsInPeriod);
+  const currentStats = calcMetrics(dealsInPeriod, salesYearFilter, salesPeriodFilter);
 
   const getPrevFilter = (): { year: string; period: string } | null => {
     if (salesYearFilter === 'all') return null;
@@ -2473,12 +2525,19 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
   };
 
   const prevFilter = comparePrevPeriod ? getPrevFilter() : null;
-  const prevStats = prevFilter ? calcMetrics(deals.filter((d) => matchYearAndPeriod(d, prevFilter.year, prevFilter.period))) : null;
+  const prevStats = prevFilter
+    ? calcMetrics(
+        deals.filter((d) => matchYearAndPeriod(d, prevFilter.year, prevFilter.period)),
+        prevFilter.year,
+        prevFilter.period
+      )
+    : null;
 
   const calcGrowthPct = (curr: number, prev: number) => {
     if (!prev || prev === 0) return curr > 0 ? 100 : 0;
     return Math.round(((curr - prev) / Math.abs(prev)) * 100);
   };
+
     // === เฟส 3: คำนวณค่าใช้จ่ายส่วนกลาง, ผลงานรายเซลส์ และช่องทางลูกค้า (Marketing ROI) ===
   const getDealProfit = (d: SalesDeal) => {
     const codeKey = d.car_code?.trim().toUpperCase() || '';
@@ -2662,18 +2721,18 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
         </div>
       </div>
 
-           {/* การ์ดสรุป 4 ใบ (พร้อมยอดเฉลี่ยต่อคัน) */}
+                 {/* การ์ดสรุป 4 ใบ (พร้อมยอดเฉลี่ยต่อคัน) */}
       {(() => {
-        const deliveredCount = currentStats.delivered.length;
+        const deliveredCount = currentStats.totalCount;
         const avgSalesPerCar = deliveredCount > 0 ? Math.round(currentStats.totalSales / deliveredCount) : 0;
-        const avgProfitPerCar = deliveredCount > 0 ? Math.round(currentStats.netProfit / deliveredCount) : 0;
+        const avgProfitPerCar = currentStats.delivered.length > 0 ? Math.round(currentStats.netProfit / currentStats.delivered.length) : 0;
 
         return (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
               <p className="text-xs font-bold text-emerald-700">ปล่อยรถสำเร็จ (คัน)</p>
               <p className="text-2xl font-black text-emerald-950 mt-1">{deliveredCount} คัน</p>
-              {renderGrowthBadge(deliveredCount, prevStats?.delivered.length)}
+              {renderGrowthBadge(deliveredCount, prevStats?.totalCount)}
             </div>
 
             <div className="rounded-2xl bg-purple-50 border border-purple-200 p-4">
@@ -2714,7 +2773,6 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
 
       {/* ตารางเปรียบเทียบ Q1-Q4 และ YoY */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* ตารางสรุปรายไตรมาส Q1-Q4 */}
         <div className="rounded-2xl border border-slate-200 overflow-hidden">
           <div className="bg-purple-950 text-white px-4 py-2.5 text-xs font-extrabold">
             สรุปผลประกอบการรายไตรมาส (Q1–Q4) {salesYearFilter !== 'all' ? `ปี พ.ศ. ${Number(salesYearFilter) + 543}` : '(ทุกปีรวม)'}
@@ -2731,11 +2789,12 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
             </thead>
             <tbody className="divide-y divide-slate-100">
               {(['Q1', 'Q2', 'Q3', 'Q4'] as const).map((q) => {
-                const qStats = calcMetrics(deals.filter((d) => matchYearAndPeriod(d, salesYearFilter, q)));
+                const qDeals = deals.filter((d) => matchYearAndPeriod(d, salesYearFilter, q));
+                const qStats = calcMetrics(qDeals, salesYearFilter, q);
                 return (
                   <tr key={q} className="hover:bg-purple-50/40">
                     <td className="p-2.5 font-extrabold text-purple-950">{q}</td>
-                    <td className="p-2.5 text-center font-bold">{qStats.delivered.length} คัน</td>
+                    <td className="p-2.5 text-center font-bold">{qStats.totalCount} คัน</td>
                     <td className="p-2.5 text-right">{formatBaht(qStats.totalSales)}</td>
                     <td className="p-2.5 text-right text-sky-800 font-semibold">{formatBaht(qStats.netCashIn)}</td>
                     {isOwner && (
@@ -2766,12 +2825,12 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(availableYears.length > 0 ? availableYears.slice(0, 3) : [String(new Date().getFullYear())]).map((yr) => {
-                const yStats = calcMetrics(deals.filter((d) => matchYearAndPeriod(d, yr, 'all')));
+              {(availableYears.length > 0 ? availableYears.slice(0, 4) : [String(new Date().getFullYear())]).map((yr) => {
+                const yStats = calcMetrics(deals.filter((d) => matchYearAndPeriod(d, yr, 'all')), yr, 'all');
                 return (
                   <tr key={yr} className="hover:bg-slate-50">
                     <td className="p-2.5 font-extrabold text-slate-900">พ.ศ. {Number(yr) + 543}</td>
-                    <td className="p-2.5 text-center font-bold">{yStats.delivered.length} คัน</td>
+                    <td className="p-2.5 text-center font-bold">{yStats.totalCount} คัน</td>
                     <td className="p-2.5 text-right">{formatBaht(yStats.totalSales)}</td>
                     <td className="p-2.5 text-right text-sky-800 font-semibold">{formatBaht(yStats.netCashIn)}</td>
                     {isOwner && (
@@ -2786,6 +2845,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           </table>
         </div>
       </div>
+
       {/* === เฟส 3: สรุปกำไรสุทธิบริษัท + ผลงานรายเซลส์ + ช่องทางการตลาด (Marketing ROI) === */}
       {isOwner && (
         <div className="rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 to-purple-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
