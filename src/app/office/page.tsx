@@ -19,12 +19,8 @@ interface StaffAccount {
   roleLabel: string;
 }
 
-const OFFICE_ACCOUNTS: Record<string, StaffAccount> = {
-  owner2026: { name: 'เจ้าของร้าน', role: 'owner', roleLabel: 'ผู้บริหาร (เห็นต้นทุน-กำไร)' },
-  maturod2026: { name: 'ผู้จัดการ', role: 'owner', roleLabel: 'ผู้บริหาร (เห็นต้นทุน-กำไร)' },
-  bank2026: { name: 'แบงค์', role: 'staff', roleLabel: 'ฝ่ายขาย / สำนักงาน' },
-  golf2026: { name: 'กอล์ฟ', role: 'staff', roleLabel: 'ฝ่ายขาย / สำนักงาน' },
-};
+const OFFICE_ACCOUNTS: Record<string, StaffAccount> = {};
+
 
 const OFFICE_SESSION_KEY = 'maturod_office_user_v1';
 
