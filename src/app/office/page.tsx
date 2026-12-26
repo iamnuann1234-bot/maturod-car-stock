@@ -452,43 +452,70 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
     } catch {}
   }, []);
 
+   // สิทธิ์จัดการรหัสผ่าน: เฉพาะเจ้าของและผู้ดูแล (role === 'owner')
+  const canManageUsers = currentUser?.role === 'owner';
+
   useEffect(() => {
-    if (currentUser) loadOfficeData();
+    if (currentUser) {
+      loadOfficeData();
+      fetchOfficeUsers(); // ดึงรายชื่อและรหัสผ่านทั้งหมดทันทีที่ล็อกอิน
+    }
   }, [currentUser]);
+
+  // รีเฟรชข้อมูลล่าสุดทุกครั้งที่กดเปิดหน้าต่างจัดการรหัสผ่าน
+  useEffect(() => {
+    if (showUserModal) {
+      fetchOfficeUsers();
+    }
+  }, [showUserModal]);
 
   async function loadOfficeData() {
     if (!supabase) return;
     setIsLoading(true);
     try {
-         const [carsRes, dealsRes, expRes, docsRes, leadsRes] = await Promise.all([
-      supabase.from('cars').select('*').order('created_at', { ascending: false }),
-
-  
-      supabase.from('sales_deals').select('*').order('created_at', { ascending: false }),
-      supabase.from('office_expenses').select('*').order('created_at', { ascending: false }),
-      supabase.from('office_documents').select('*').order('created_at', { ascending: false }),
-      supabase.from('crm_leads').select('*').order('customer_code', { ascending: true }),
-    ]);
-    if (Array.isArray(carsRes.data)) setCars(carsRes.data as CarProfitItem[]);
-    if (Array.isArray(dealsRes.data)) setDeals(dealsRes.data as SalesDeal[]);
-    if (Array.isArray(expRes.data)) setExpenses(expRes.data as OfficeExpense[]);
-    if (Array.isArray(docsRes.data)) setDocuments(docsRes.data as OfficeDocument[]);
-    if (Array.isArray(leadsRes.data)) setCrmLeads(leadsRes.data as CrmLeadItem[]);
+      const [carsRes, dealsRes, expRes, docsRes, leadsRes] = await Promise.all([
+        supabase.from('cars').select('*').order('created_at', { ascending: false }),
+        supabase.from('sales_deals').select('*').order('created_at', { ascending: false }),
+        supabase.from('office_expenses').select('*').order('created_at', { ascending: false }),
+        supabase.from('office_documents').select('*').order('created_at', { ascending: false }),
+        supabase.from('crm_leads').select('*').order('customer_code', { ascending: true }),
+      ]);
+      if (Array.isArray(carsRes.data)) setCars(carsRes.data as CarProfitItem[]);
+      if (Array.isArray(dealsRes.data)) setDeals(dealsRes.data as SalesDeal[]);
+      if (Array.isArray(expRes.data)) setExpenses(expRes.data as OfficeExpense[]);
+      if (Array.isArray(docsRes.data)) setDocuments(docsRes.data as OfficeDocument[]);
+      if (Array.isArray(leadsRes.data)) setCrmLeads(leadsRes.data as CrmLeadItem[]);
     } finally {
-
       setIsLoading(false);
     }
   }
 
-    async function fetchOfficeUsers() {
+  async function fetchOfficeUsers() {
     if (!supabase) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('office_users')
       .select('*')
       .order('created_at', { ascending: true });
-    if (Array.isArray(data)) {
-      setOfficeUsers(data as OfficeUserRow[]);
+
+    if (error) {
+      console.error('โหลดรายชื่อพนักงานไม่สำเร็จ:', error.message);
+      return;
     }
+
+    const dbUsers: OfficeUserRow[] = Array.isArray(data) ? (data as OfficeUserRow[]) : [];
+
+    // ดึงรหัสหลักจาก OFFICE_ACCOUNTS ที่ยังไม่มีในตาราง office_users มาแสดงรวมด้วย
+    const existingPasscodes = new Set(dbUsers.map((u) => u.passcode));
+    const fallbackUsers: OfficeUserRow[] = Object.entries(OFFICE_ACCOUNTS)
+      .filter(([code]) => !existingPasscodes.has(code))
+      .map(([code, acc]) => ({
+        id: `fallback_${code}`,
+        name: `${acc.name} (รหัสหลักในโค้ด)`,
+        passcode: code,
+        role: acc.role,
+      }));
+
+    setOfficeUsers([...dbUsers, ...fallbackUsers]);
   }
 
   async function handleLogin(e: React.FormEvent) {
@@ -537,6 +564,10 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
 
   async function handleAddOfficeUser(e: React.FormEvent) {
     e.preventDefault();
+    if (!canManageUsers) {
+      alert('เฉพาะเจ้าของและผู้ดูแลเท่านั้นที่มีสิทธิ์เพิ่มพนักงาน');
+      return;
+    }
     if (!supabase || !newStaffName.trim() || !newStaffPass.trim()) return;
     const { error } = await supabase.from('office_users').insert({
       name: newStaffName.trim(),
@@ -554,6 +585,10 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
   }
 
   async function handleSaveEditOfficeUser(id: string) {
+    if (!canManageUsers) {
+      alert('เฉพาะเจ้าของและผู้ดูแลเท่านั้นที่มีสิทธิ์แก้ไขรหัสผ่าน');
+      return;
+    }
     if (!supabase || !editStaffName.trim() || !editStaffPass.trim()) return;
     const { error } = await supabase
       .from('office_users')
@@ -572,10 +607,15 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
   }
 
   async function handleDeleteOfficeUser(id: string, name: string) {
+    if (!canManageUsers) {
+      alert('เฉพาะเจ้าของและผู้ดูแลเท่านั้นที่มีสิทธิ์ลบพนักงาน');
+      return;
+    }
     if (!supabase || !window.confirm(`ยืนยันลบรหัสผ่านของ "${name}" ใช่หรือไม่?`)) return;
     await supabase.from('office_users').delete().eq('id', id);
     await fetchOfficeUsers();
   }
+
 
   const getNextCustomerCode = () => {
     const maxNum = crmLeads.reduce((max, item) => {
@@ -4076,14 +4116,18 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           </section>
         )}
       </main>
-            {/* ==================== Modal จัดการรหัสผ่านพนักงาน ==================== */}
+      {/* ==================== Modal จัดการรหัสผ่านพนักงาน ==================== */}
       {showUserModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 print:hidden">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border-2 border-purple-200 space-y-5 text-slate-900">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h3 className="text-lg font-extrabold text-purple-950">จัดการรหัสผ่านพนักงาน</h3>
-                <p className="text-xs text-slate-500">เพิ่มพนักงานใหม่ หรือแก้ไขรหัสผ่านเข้าสำนักงาน</p>
+                <p className="text-xs text-slate-500">
+                  {canManageUsers
+                    ? 'เพิ่มพนักงานใหม่ หรือแก้ไขรหัสผ่านเข้าสำนักงาน (เฉพาะเจ้าของ/ผู้ดูแล)'
+                    : 'ดูรายชื่อพนักงานในระบบ (เฉพาะเจ้าของและผู้ดูแลเท่านั้นที่แก้ไขได้)'}
+                </p>
               </div>
               <button
                 type="button"
@@ -4097,42 +4141,44 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
               </button>
             </div>
 
-            {/* ฟอร์มเพิ่มพนักงานใหม่ */}
-            <form onSubmit={handleAddOfficeUser} className="bg-purple-50/80 border border-purple-200 rounded-2xl p-4 space-y-3 text-xs">
-              <p className="font-extrabold text-purple-950">+ เพิ่มผู้ใช้งาน / พนักงานใหม่</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  required
-                  placeholder="ชื่อพนักงาน (เช่น เซลล์เอ)"
-                  value={newStaffName}
-                  onChange={(e) => setNewStaffName(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="ตั้งรหัสผ่านใหม่"
-                  value={newStaffPass}
-                  onChange={(e) => setNewStaffPass(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold"
-                />
-                <select
-                  value={newStaffRole}
-                  onChange={(e) => setNewStaffRole(e.target.value as UserRole)}
-                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"
+            {/* ฟอร์มเพิ่มพนักงานใหม่ (แสดงเฉพาะเจ้าของและผู้ดูแล) */}
+            {canManageUsers && (
+              <form onSubmit={handleAddOfficeUser} className="bg-purple-50/80 border border-purple-200 rounded-2xl p-4 space-y-3 text-xs">
+                <p className="font-extrabold text-purple-950">+ เพิ่มผู้ใช้งาน / พนักงานใหม่</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="ชื่อพนักงาน (เช่น เซลล์เอ)"
+                    value={newStaffName}
+                    onChange={(e) => setNewStaffName(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="ตั้งรหัสผ่านใหม่"
+                    value={newStaffPass}
+                    onChange={(e) => setNewStaffPass(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold"
+                  />
+                  <select
+                    value={newStaffRole}
+                    onChange={(e) => setNewStaffRole(e.target.value as UserRole)}
+                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"
+                  >
+                    <option value="staff">ฝ่ายขาย / สำนักงาน</option>
+                    <option value="owner">เจ้าของ / ผู้ดูแล (เห็นกำไร)</option>
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white font-extrabold cursor-pointer"
                 >
-                  <option value="staff">ฝ่ายขาย / สำนักงาน</option>
-                  <option value="owner">ผู้บริหาร (เห็นกำไร)</option>
-                </select>
-              </div>
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-purple-900 hover:bg-purple-800 text-white font-extrabold cursor-pointer"
-              >
-                บันทึกเพิ่มพนักงานใหม่
-              </button>
-            </form>
+                  บันทึกเพิ่มพนักงานใหม่
+                </button>
+              </form>
+            )}
 
             {/* รายชื่อพนักงานทั้งหมดในระบบ */}
             <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
@@ -4141,7 +4187,9 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
               </p>
               {officeUsers.map((u) => {
                 const isOwnerRole = u.role === 'admin' || u.role === 'owner';
-                const isEditing = editingStaffId === u.id;
+                const isEditing = editingStaffId === u.id && canManageUsers;
+                const isFallbackCode = String(u.id).startsWith('fallback_');
+
                 return (
                   <div
                     key={u.id}
@@ -4169,7 +4217,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                           className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold"
                         >
                           <option value="staff">ฝ่ายขาย / สำนักงาน</option>
-                          <option value="owner">ผู้บริหาร (เห็นกำไร)</option>
+                          <option value="owner">เจ้าของ / ผู้ดูแล (เห็นกำไร)</option>
                         </select>
                       </div>
                     ) : (
@@ -4183,59 +4231,65 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                                 : 'bg-purple-100 text-purple-800'
                             }`}
                           >
-                            {isOwnerRole ? 'ผู้บริหาร' : 'ฝ่ายขาย'}
+                            {isOwnerRole ? 'เจ้าของ / ผู้ดูแล' : 'ฝ่ายขาย'}
                           </span>
                         </div>
                         <p className="text-slate-500">
-                          รหัสผ่าน: <span className="font-mono font-extrabold text-purple-950">{u.passcode}</span>
+                          รหัสผ่าน:{' '}
+                          <span className="font-mono font-extrabold text-purple-950">
+                            {canManageUsers ? u.passcode : '••••••••'}
+                          </span>
                         </p>
                       </div>
                     )}
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {isEditing ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleSaveEditOfficeUser(u.id)}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
-                          >
-                            บันทึก
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingStaffId(null)}
-                            className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold cursor-pointer"
-                          >
-                            ยกเลิก
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingStaffId(u.id);
-                              setEditStaffName(u.name);
-                              setEditStaffPass(u.passcode);
-                              setEditStaffRole(isOwnerRole ? 'owner' : 'staff');
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold cursor-pointer"
-                          >
-                            แก้รหัส / ชื่อ
-                          </button>
-                          {officeUsers.length > 1 && (
+                    {/* ปุ่มแก้ไขและลบ (เฉพาะเจ้าของและผู้ดูแล และต้องเป็นรายการที่อยู่ในฐานข้อมูล) */}
+                    {canManageUsers && !isFallbackCode && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isEditing ? (
+                          <>
                             <button
                               type="button"
-                              onClick={() => handleDeleteOfficeUser(u.id, u.name)}
-                              className="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold cursor-pointer"
+                              onClick={() => handleSaveEditOfficeUser(u.id)}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
                             >
-                              ลบ
+                              บันทึก
                             </button>
-                          )}
-                        </>
-                      )}
-                    </div>
+                            <button
+                              type="button"
+                              onClick={() => setEditingStaffId(null)}
+                              className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold cursor-pointer"
+                            >
+                              ยกเลิก
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingStaffId(u.id);
+                                setEditStaffName(u.name);
+                                setEditStaffPass(u.passcode);
+                                setEditStaffRole(isOwnerRole ? 'owner' : 'staff');
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold cursor-pointer"
+                            >
+                              แก้รหัส / ชื่อ
+                            </button>
+                            {officeUsers.filter((x) => !String(x.id).startsWith('fallback_')).length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteOfficeUser(u.id, u.name)}
+                                className="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold cursor-pointer"
+                              >
+                                ลบ
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -4243,6 +4297,7 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           </div>
         </div>
       )}
+
             {editingDealId && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto print:hidden">
           <form
