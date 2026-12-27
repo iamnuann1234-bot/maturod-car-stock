@@ -480,6 +480,8 @@ const [isUploadingEditDoc, setIsUploadingEditDoc] = useState(false);
   const [showPasscodeModal, setShowPasscodeModal] = useState(false);
   const [passcodeInput, setPasscodeInput] = useState('');
   const [passcodeError, setPasscodeError] = useState('');
+    const [showPasscode, setShowPasscode] = useState(false);
+
 
   const [draftBodyType, setDraftBodyType] = useState<string>('all');
   const [draftBudget, setDraftBudget] = useState<string>('all');
@@ -4671,14 +4673,25 @@ function handleRemoveEditDoc(index: number) {
             <p className="text-xs text-slate-600">
               กรอกรหัสผ่านสำหรับจัดการรายการรถของ {DEALER_INFO.shopName}
             </p>
-            <input
-              type="password"
-              autoFocus
-              placeholder="กรอกรหัสผ่าน"
-              value={passcodeInput}
-              onChange={(e) => setPasscodeInput(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-            />
+                          <div className="relative">
+                <input
+                  type={showPasscode ? 'text' : 'password'}
+                  autoFocus
+                  placeholder="กรอกรหัสผ่าน"
+                  value={passcodeInput}
+                  onChange={(e) => setPasscodeInput(e.target.value)}
+                  className="w-full pl-3.5 pr-14 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasscode((prev) => !prev)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-purple-800 hover:text-purple-950 px-2 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 cursor-pointer"
+                >
+                  {showPasscode ? 'ซ่อน' : 'ดูรหัส'}
+                </button>
+              </div>
+
+             
             {passcodeError && (
               <p className="text-xs text-rose-600 font-semibold">
                 {passcodeError}
