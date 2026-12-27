@@ -1084,9 +1084,20 @@ const [isUploadingEditDoc, setIsUploadingEditDoc] = useState(false);
     setShowPasscodeModal(true);
   }
 
-  function handleUnlockSubmit(e: React.FormEvent) {
+  async function handleUnlockSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (passcodeInput.trim() === ADMIN_PASSCODE) {
+    const code = passcodeInput.trim();
+    if (!code) return;
+
+        const { data } = supabase
+      ? await supabase
+          .from('office_users')
+          .select('id')
+          .eq('passcode', code)
+          .maybeSingle()
+      : { data: null };
+
+    if (data || code === ADMIN_PASSCODE) {
       setIsAdmin(true);
       setShowPasscodeModal(false);
       setPasscodeError('');
@@ -1100,6 +1111,7 @@ const [isUploadingEditDoc, setIsUploadingEditDoc] = useState(false);
       setPasscodeError('รหัสผ่านจัดการสต๊อกไม่ถูกต้อง');
     }
   }
+
 
   async function handleCopyInquiry(
     car: Car,
