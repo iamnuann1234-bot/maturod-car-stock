@@ -1,8 +1,17 @@
 "use client";
 
 import { ChangeEvent, FormEvent, useCallback, useEffect, useState } from "react";
+import { createClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@/lib/supabase";
 import { CarItem, formatBaht } from "@/types/car";
+
+const adminSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+const adminSupabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+const authSupabase =
+  adminSupabaseUrl && adminSupabaseAnonKey
+    ? createClient(adminSupabaseUrl, adminSupabaseAnonKey)
+    : null;
+
 
 interface InternalDoc {
   name: string;
@@ -72,22 +81,27 @@ export default function AdminPage() {
     setCheckingAuth(false);
   }, []);
 
-  async function handleAdminLogin(e: FormEvent) {
+     async function handleAdminLogin(e: FormEvent) {
     e.preventDefault();
     const code = passInput.trim();
     if (!code) return;
 
-    const supabase = getSupabaseClient();
-    if (!supabase) {
+    const sb = authSupabase || getSupabaseClient();
+    if (!sb) {
       setLoginError("ไม่พบการเชื่อมต่อฐานข้อมูล Supabase");
       return;
     }
 
-    const { data } = await supabase
+    const { data, error } = await sb
       .from("office_users")
       .select("*")
       .eq("passcode", code)
       .maybeSingle();
+
+    if (error) {
+      setLoginError(`เชื่อมต่อระบบสมาชิกไม่สำเร็จ: ${error.message}`);
+      return;
+    }
 
     if (!data) {
       setLoginError("รหัสผ่านไม่ถูกต้อง กรุณาใช้รหัสผ่านเดียวกับระบบสำนักงาน");
@@ -108,6 +122,7 @@ export default function AdminPage() {
       window.sessionStorage.setItem(OFFICE_SESSION_KEY, JSON.stringify(userObj));
     } catch {}
   }
+
 
   function handleAdminLogout() {
     setCurrentUser(null);
