@@ -217,6 +217,8 @@ interface CrmLeadItem {
 export default function OfficeManagementPage() {
   const [currentUser, setCurrentUser] = useState<StaffAccount | null>(null);
   const [passInput, setPassInput] = useState('');
+    const [showPass, setShowPass] = useState(false);
+
   const [loginError, setLoginError] = useState('');
   const [activeTab, setActiveTab] = useState<'profit' | 'crm' | 'sales_summary' | 'crm_leads' | 'expenses' | 'vat' | 'quotation'>('crm');
 
@@ -1144,15 +1146,24 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-700">รหัสผ่านเข้าสำนักงาน (Passcode)</label>
-            <input
-              type="password"
-              value={passInput}
-              onChange={(e) => setPassInput(e.target.value)}
-              placeholder="กรอกรหัสผ่านของคุณ..."
-              required
-              autoFocus
-              className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-purple-700"
-            />
+            <div className="relative">
+              <input
+                type={showPass ? 'text' : 'password'}
+                value={passInput}
+                onChange={(e) => setPassInput(e.target.value)}
+                placeholder="กรอกรหัสผ่านของคุณ..."
+                required
+                autoFocus
+                className="w-full pl-4 pr-16 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-purple-700"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass((prev) => !prev)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-purple-800 hover:text-purple-950 px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 cursor-pointer"
+              >
+                {showPass ? 'ซ่อน' : 'ดูรหัส'}
+              </button>
+            </div>
             {loginError && <p className="text-xs font-bold text-rose-600">{loginError}</p>}
           </div>
           <button
