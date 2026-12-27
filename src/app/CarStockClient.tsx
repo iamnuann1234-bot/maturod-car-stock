@@ -3,6 +3,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
+const stockSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+const stockSupabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const unlockSupabase =
+  stockSupabaseUrl && stockSupabaseAnonKey
+    ? createClient(stockSupabaseUrl, stockSupabaseAnonKey)
+    : null;
+
+
 type CarStatus = 'available' | 'reserved' | 'sold';
 
 interface Car {
@@ -1084,13 +1092,13 @@ const [isUploadingEditDoc, setIsUploadingEditDoc] = useState(false);
     setShowPasscodeModal(true);
   }
 
-  async function handleUnlockSubmit(e: React.FormEvent) {
+   async function handleUnlockSubmit(e: React.FormEvent) {
     e.preventDefault();
     const code = passcodeInput.trim();
     if (!code) return;
 
-        const { data } = supabase
-      ? await supabase
+    const { data } = unlockSupabase
+      ? await unlockSupabase
           .from('office_users')
           .select('id')
           .eq('passcode', code)
@@ -1111,6 +1119,7 @@ const [isUploadingEditDoc, setIsUploadingEditDoc] = useState(false);
       setPasscodeError('รหัสผ่านจัดการสต๊อกไม่ถูกต้อง');
     }
   }
+
 
 
   async function handleCopyInquiry(
