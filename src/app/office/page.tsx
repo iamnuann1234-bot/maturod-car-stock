@@ -229,7 +229,8 @@ export default function OfficeManagementPage() {
   const [deals, setDeals] = useState<SalesDeal[]>([]);
   const [expenses, setExpenses] = useState<OfficeExpense[]>([]);
   const [documents, setDocuments] = useState<OfficeDocument[]>([]);
-  const [printDoc, setPrintDoc] = useState<OfficeDocument | null>(null);
+  const [printDoc, setPrintDoc] = useState<(OfficeDocument & Record<string, any>) | null>(null);
+
 const [crmLeads, setCrmLeads] = useState<CrmLeadItem[]>([]);
 const [leadSearch, setLeadSearch] = useState('');
 const [leadStatusFilter, setLeadStatusFilter] = useState('all');
@@ -1223,7 +1224,51 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                   ปิดหน้าต่าง
                 </button>
               </div>
+            
             </div>
+            {(printDoc.doc_type as string) === 'crm_report' ? (
+
+  <div className="relative z-10 space-y-4 text-xs text-slate-800">
+    <div className="flex justify-between items-center border-b-2 border-purple-900 pb-3">
+      <div>
+        <h2 className="text-lg font-extrabold text-purple-950">รายงานลูกค้าและการติดตาม (CRM)</h2>
+        <p className="text-slate-500">บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด (มธุรส รถมือสอง)</p>
+      </div>
+      <p className="text-slate-600">วันที่พิมพ์: <strong>{printDoc.doc_date}</strong></p>
+    </div>
+
+    <table className="w-full border-collapse text-[11px]">
+      <thead>
+        <tr className="bg-purple-950 text-white text-left">
+          <th className="p-2 border">รหัส</th>
+          <th className="p-2 border">ช่องทาง</th>
+          <th className="p-2 border">ชื่อลูกค้า / เบอร์โทร</th>
+          <th className="p-2 border">รุ่นรถที่สนใจ</th>
+          <th className="p-2 border">สถานะ</th>
+          <th className="p-2 border">ผู้ดูแล</th>
+          <th className="p-2 border">หมายเหตุ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {(printDoc.crm_leads || []).map((lead: any) => (
+          <tr key={lead.id} className="border-b">
+            <td className="p-1.5 border font-bold">{lead.customer_code}</td>
+            <td className="p-1.5 border">{lead.contact_channel || '-'}</td>
+            <td className="p-1.5 border">
+              <div className="font-bold">{lead.customer_name}</div>
+              <div className="text-[10px] text-slate-500">{lead.customer_phone}</div>
+            </td>
+            <td className="p-1.5 border">{lead.interested_car || '-'}</td>
+            <td className="p-1.5 border font-bold">{lead.lead_status}</td>
+            <td className="p-1.5 border">{lead.sales_person || '-'}</td>
+            <td className="p-1.5 border">{lead.note || '-'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+) : (
+
 
             <div className="relative z-10 space-y-4 text-xs text-slate-800">
               <div className="grid grid-cols-1 sm:grid-cols-12 print:grid-cols-12 gap-6 items-start">
@@ -1453,9 +1498,11 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                 </div>
               </div>
 
-            </div>
-          </div>
-        </div>
+                  </div>
+    )}
+  </div>
+</div>
+
       
               </>
       )}
@@ -3244,12 +3291,21 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                 Export Excel (.csv)
               </button>
               <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-3.5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold shadow-xs transition cursor-pointer"
-              >
-                พิมพ์รายงาน / PDF
-              </button>
+  type="button"
+  onClick={() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    setPrintDoc({
+      doc_type: 'crm_report',
+      doc_number: `CRM-${todayStr}`,
+      doc_date: new Date().toLocaleDateString('th-TH'),
+      crm_leads: filteredLeads,
+    } as any);
+  }}
+  className="px-3.5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+>
+  พิมพ์รายงาน / PDF
+</button>
+
             </div>
           </div>
         );
