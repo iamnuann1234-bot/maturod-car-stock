@@ -1330,7 +1330,62 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       </tbody>
     </table>
   </div>
+  ) : (printDoc.doc_type as string) === 'deals_report' ? (
+  <div className="relative z-10 space-y-4 text-xs text-slate-800">
+    <div className="flex justify-between items-center border-b-2 border-purple-900 pb-3">
+      <div>
+        <h2 className="text-lg font-extrabold text-purple-950">รายงานงานขาย & จัดไฟแนนซ์</h2>
+        <p className="text-slate-500">บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด (มธุรส รถมือสอง)</p>
+      </div>
+      <div className="text-right text-slate-600">
+        <p>วันที่พิมพ์: <strong>{printDoc.doc_date}</strong></p>
+        <p>จำนวน: <strong>{printDoc.deals_list?.length || 0} เคส</strong></p>
+      </div>
+    </div>
+
+    <table className="w-full border-collapse text-[11px]">
+      <thead>
+        <tr className="bg-purple-950 text-white text-left">
+          <th className="p-2 border">รหัส / รุ่นรถยนต์</th>
+          <th className="p-2 border">ลูกค้า / เบอร์โทร</th>
+          <th className="p-2 border text-right">ราคาขาย / ดาวน์</th>
+          <th className="p-2 border text-right">ยอดจัดไฟแนนซ์</th>
+          <th className="p-2 border">ไฟแนนซ์ / เซลส์</th>
+          <th className="p-2 border text-center">สถานะ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {(printDoc.deals_list || []).map((d: any) => {
+          const stLabel = (DEAL_STATUS_MAP[d.deal_status as DealStatus] || DEAL_STATUS_MAP.booked).label;
+          return (
+            <tr key={d.id} className="border-b">
+              <td className="p-1.5 border font-bold">
+                {d.car_code ? `[${d.car_code}] ` : ''}{d.car_title}
+              </td>
+              <td className="p-1.5 border">
+                <div className="font-bold">{d.customer_name}</div>
+                <div className="text-[10px] text-slate-500">{d.customer_phone}</div>
+              </td>
+              <td className="p-1.5 border text-right">
+                <div className="font-bold">{formatBaht(d.selling_price)}</div>
+                <div className="text-[10px] text-slate-500">ดาวน์ {formatBaht(d.down_payment)}</div>
+              </td>
+              <td className="p-1.5 border text-right font-semibold">
+                {Number(d.finance_amount) > 0 ? formatBaht(d.finance_amount) : '-'}
+              </td>
+              <td className="p-1.5 border">
+                <div>{d.finance_bank || '-'}</div>
+                <div className="text-[10px] text-purple-900 font-bold">เซลส์: {d.sales_person}</div>
+              </td>
+              <td className="p-1.5 border text-center font-bold">{stLabel}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
 ) : (
+
 
 
 
@@ -2121,12 +2176,32 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                   บันทึกเคสลูกค้าจองรถ & ยื่นจัดไฟแนนซ์ใหม่
                 </h2>
                 <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold cursor-pointer print:hidden"
-                >
-                  พิมพ์ / บันทึกเป็น PDF
-                </button>
+  type="button"
+  onClick={() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const listToPrint = deals.filter((d) => {
+      const matchStatus = dealFilter === 'all' ? true : d.deal_status === dealFilter;
+      const q = dealSearch.trim().toLowerCase();
+      if (!q) return matchStatus;
+      return [d.customer_name, d.customer_phone, d.car_code, d.car_title, d.sales_person]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    });
+
+    setPrintDoc({
+      doc_type: 'deals_report',
+      doc_number: `DEALS-${todayStr}`,
+      doc_date: new Date().toLocaleDateString('th-TH'),
+      deals_list: listToPrint,
+    } as any);
+  }}
+  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold cursor-pointer print:hidden"
+>
+  พิมพ์ / บันทึกเป็น PDF
+</button>
+
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                 <div className="space-y-1">
