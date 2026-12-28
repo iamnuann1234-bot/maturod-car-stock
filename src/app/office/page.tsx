@@ -1384,7 +1384,98 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       </tbody>
     </table>
   </div>
+  ) : (printDoc.doc_type as string) === 'sales_summary_report' ? (
+  <div className="relative z-10 space-y-4 text-xs text-slate-800">
+    {/* หัวรายงาน */}
+    <div className="flex justify-between items-center border-b-2 border-purple-900 pb-3">
+      <div>
+        <h2 className="text-lg font-extrabold text-purple-950">
+          รายงานสรุปข้อมูลการปล่อยรถ & ผลประกอบการ
+        </h2>
+        <p className="text-slate-500">
+          บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด (มธุรส รถมือสอง) • ช่วงเวลา: <strong>{printDoc.period_label}</strong>
+        </p>
+      </div>
+      <div className="text-right text-slate-600">
+        <p>วันที่พิมพ์: <strong>{printDoc.doc_date}</strong></p>
+        <p>รายการลูกค้า: <strong>{printDoc.sales_customers?.length || 0} เคส</strong></p>
+      </div>
+    </div>
+
+    {/* การ์ดสรุปยอด 4 ช่อง */}
+    <div className="grid grid-cols-4 gap-3">
+      <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5">
+        <p className="text-[11px] font-bold text-emerald-800">ปล่อยรถสำเร็จ</p>
+        <p className="text-lg font-black text-emerald-950">{printDoc.summary_stats?.totalCount || 0} คัน</p>
+      </div>
+      <div className="rounded-xl bg-purple-50 border border-purple-200 p-2.5">
+        <p className="text-[11px] font-bold text-purple-800">ยอดขายปล่อยรถรวม</p>
+        <p className="text-base font-black text-purple-950">{formatBaht(printDoc.summary_stats?.totalSales || 0)} บ.</p>
+      </div>
+      <div className="rounded-xl bg-sky-50 border border-sky-200 p-2.5">
+        <p className="text-[11px] font-bold text-sky-800">เงินเข้าบัญชีสุทธิ</p>
+        <p className="text-base font-black text-sky-950">{formatBaht(printDoc.summary_stats?.netCashIn || 0)} บ.</p>
+      </div>
+      {printDoc.is_owner && (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5">
+          <p className="text-[11px] font-bold text-amber-800">กำไรสุทธิบริษัทคงเหลือ</p>
+          <p className="text-base font-black text-emerald-700">
+            {formatBaht(printDoc.summary_stats?.companyNetProfit || 0)} บ.
+          </p>
+        </div>
+      )}
+    </div>
+
+    {/* ตารางรายการปล่อยรถ */}
+    <table className="w-full border-collapse text-[11px]">
+      <thead>
+        <tr className="bg-purple-950 text-white text-left">
+          <th className="p-2 border">วันที่</th>
+          <th className="p-2 border">ลูกค้า / เบอร์โทร</th>
+          <th className="p-2 border">รหัส / รุ่นรถยนต์</th>
+          <th className="p-2 border text-right">ราคาขาย</th>
+          <th className="p-2 border text-right">เงินเข้าบัญชี</th>
+          <th className="p-2 border">ไฟแนนซ์ / เซลส์</th>
+          <th className="p-2 border text-center">สถานะ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {(printDoc.sales_customers || []).map((d: any) => {
+          const stLabel = (DEAL_STATUS_MAP[d.deal_status as DealStatus] || DEAL_STATUS_MAP.booked).label;
+          const dateLabel = d.delivery_date || (d.created_at ? String(d.created_at).slice(0, 10) : '-');
+          const netCash =
+            (Number(d.down_payment) || 0) +
+            (Number(d.finance_amount) || 0) +
+            (Number(d.finance_com) || 0) -
+            (Number(d.sub_down) || 0);
+
+          return (
+            <tr key={d.id} className="border-b">
+              <td className="p-1.5 border">{dateLabel}</td>
+              <td className="p-1.5 border">
+                <div className="font-bold">{d.customer_name}</div>
+                <div className="text-[10px] text-slate-500">{d.customer_phone || '-'}</div>
+              </td>
+              <td className="p-1.5 border font-semibold">
+                {d.car_code ? `[${d.car_code}] ` : ''}{d.car_title}
+              </td>
+              <td className="p-1.5 border text-right font-bold">{formatBaht(d.selling_price)}</td>
+              <td className="p-1.5 border text-right text-sky-800 font-semibold">
+                {formatBaht(netCash > 0 ? netCash : d.selling_price)}
+              </td>
+              <td className="p-1.5 border">
+                <div>{d.finance_bank || '-'}</div>
+                <div className="text-[10px] text-purple-900 font-bold">เซลส์: {d.sales_person || '-'}</div>
+              </td>
+              <td className="p-1.5 border text-center font-bold">{stLabel}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
 ) : (
+
 
 
 
@@ -2928,12 +3019,36 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
             Export CSV
           </button>
           <button
-            type="button"
-            onClick={() => window.print()}
-            className="px-3.5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer"
-          >
-            พิมพ์ PDF
-          </button>
+  type="button"
+  onClick={() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const periodLabel =
+      salesYearFilter === 'all'
+        ? 'ทุกปี (พ.ศ.)'
+        : `ปี พ.ศ. ${Number(salesYearFilter) + 543} (${salesPeriodFilter === 'all' ? 'ทั้งปี' : salesPeriodFilter})`;
+
+    setPrintDoc({
+      doc_type: 'sales_summary_report',
+      doc_number: `SALES-${todayStr}`,
+      doc_date: new Date().toLocaleDateString('th-TH'),
+      period_label: periodLabel,
+      is_owner: isOwner,
+      summary_stats: {
+        totalCount: currentStats.totalCount,
+        totalSales: currentStats.totalSales,
+        netCashIn: currentStats.netCashIn,
+        netProfit: currentStats.netProfit,
+        totalOverheadCost,
+        companyNetProfit,
+      },
+      sales_customers: filteredCustomers,
+    } as any);
+  }}
+  className="px-3.5 py-2 rounded-xl bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer"
+>
+  พิมพ์ PDF
+</button>
+
         </div>
       </div>
 
