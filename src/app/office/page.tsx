@@ -1267,7 +1267,71 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
       </tbody>
     </table>
   </div>
+  ) : (printDoc.doc_type as string) === 'stock_report' ? (
+  <div className="relative z-10 space-y-4 text-xs text-slate-800">
+    <div className="flex justify-between items-center border-b-2 border-purple-900 pb-3">
+      <div>
+        <h2 className="text-lg font-extrabold text-purple-950">รายงานสต๊อกรถยนต์ & ต้นทุน-กำไร</h2>
+        <p className="text-slate-500">บริษัท พี.เอ็ม.เอส ออโต้ เซ็นเตอร์ จำกัด (มธุรส รถมือสอง)</p>
+      </div>
+      <div className="text-right text-slate-600">
+        <p>วันที่พิมพ์: <strong>{printDoc.doc_date}</strong></p>
+        <p>จำนวน: <strong>{printDoc.stock_cars?.length || 0} คัน</strong></p>
+      </div>
+    </div>
+
+    <table className="w-full border-collapse text-[11px]">
+      <thead>
+        <tr className="bg-purple-950 text-white text-left">
+          <th className="p-2 border">รหัส / รุ่นรถยนต์</th>
+          <th className="p-2 border text-center">สถานะ</th>
+          <th className="p-2 border text-right">ราคาตั้งขาย</th>
+          <th className="p-2 border text-right">ราคาขายจริง</th>
+          {printDoc.is_owner && (
+            <>
+              <th className="p-2 border text-right">ทุนรับเข้า</th>
+              <th className="p-2 border text-right">ค่าเก็บงาน</th>
+              <th className="p-2 border text-right">กำไรสุทธิ</th>
+            </>
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {(printDoc.stock_cars || []).map((c: any) => {
+          const s = String(c.status || '').trim().toLowerCase();
+          const stLabel = s === 'sold' || s === 'ขายแล้ว' ? 'ขายแล้ว' : s === 'reserved' || s === 'จองแล้ว' || s === 'ติดจอง' ? 'ติดจอง' : 'พร้อมขาย';
+          const codeKey = c.car_code?.trim().toUpperCase() || '';
+          const repair = codeKey ? approvedExpenseByCar[codeKey] || 0 : 0;
+          const base = Number(c.cost_price) || 0;
+          const soldPrice = Number(c.actual_sold_price) || Number(c.price) || 0;
+          const profit = base > 0 ? soldPrice - (base + repair) : 0;
+
+          return (
+            <tr key={c.id} className="border-b">
+              <td className="p-1.5 border">
+                <div className="font-bold">{c.car_code ? `[${c.car_code}] ` : ''}{c.title || `${c.brand} ${c.model}`}</div>
+                {c.plate && <div className="text-[10px] text-slate-500">ทะเบียน: {c.plate}</div>}
+              </td>
+              <td className="p-1.5 border text-center font-bold">{stLabel}</td>
+              <td className="p-1.5 border text-right">{formatBaht(c.price)}</td>
+              <td className="p-1.5 border text-right font-bold">{formatBaht(soldPrice)}</td>
+              {printDoc.is_owner && (
+                <>
+                  <td className="p-1.5 border text-right">{base > 0 ? formatBaht(base) : '-'}</td>
+                  <td className="p-1.5 border text-right">{repair > 0 ? `+${formatBaht(repair)}` : '-'}</td>
+                  <td className={`p-1.5 border text-right font-bold ${profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                    {base > 0 ? `${profit >= 0 ? '+' : ''}${formatBaht(profit)}` : 'รอลงทุน'}
+                  </td>
+                </>
+              )}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
 ) : (
+
 
 
             <div className="relative z-10 space-y-4 text-xs text-slate-800">
@@ -1652,13 +1716,32 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
                     พิมพ์รหัสรถ (เช่น MT-005) หรือคลิกเลือกรถในตารางด้านล่างเพื่อแก้ไขตัวเลข
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold cursor-pointer print:hidden"
-                >
-                  พิมพ์ / บันทึกตารางเป็น PDF
-                </button>
+               <button
+  type="button"
+  onClick={() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const listToPrint = cars.filter((c) => {
+      const s = String(c.status || '').trim().toLowerCase();
+      const st = s === 'sold' || s === 'ขายแล้ว' ? 'sold' : s === 'reserved' || s === 'จองแล้ว' || s === 'ติดจอง' ? 'reserved' : 'available';
+      if (stockStatusFilter !== 'all' && st !== stockStatusFilter) return false;
+      const q = stockSearch.trim().toLowerCase();
+      if (!q) return true;
+      return [c.car_code, c.title, c.brand, c.model, c.plate, String(c.year || '')].filter(Boolean).join(' ').toLowerCase().includes(q);
+    });
+
+    setPrintDoc({
+      doc_type: 'stock_report',
+      doc_number: `STOCK-${todayStr}`,
+      doc_date: new Date().toLocaleDateString('th-TH'),
+      stock_cars: listToPrint,
+      is_owner: currentUser.role === 'owner',
+    } as any);
+  }}
+  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold cursor-pointer print:hidden"
+>
+  พิมพ์ / บันทึกตารางเป็น PDF
+</button>
+
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
