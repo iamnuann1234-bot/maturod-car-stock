@@ -680,6 +680,8 @@ const [isUploadingEditDoc, setIsUploadingEditDoc] = useState(false);
   const [editColor, setEditColor] = useState('');
   const [editMileage, setEditMileage] = useState('');
   const [editPrice, setEditPrice] = useState('');
+    const [editDiscountPrice, setEditDiscountPrice] = useState('');
+
   const [editInstallment, setEditInstallment] = useState('');
   const [editTransmission, setEditTransmission] = useState('เกียร์ออโต้');
   const [editFuel, setEditFuel] = useState('เบนซิน');
@@ -1318,6 +1320,8 @@ const [isUploadingEditDoc, setIsUploadingEditDoc] = useState(false);
         setEditRegYear(car.registration_year ? String(car.registration_year) : '');
 
     setEditColor(car.color || '');
+        setEditDiscountPrice(car.discount_price ? String(car.discount_price) : '');
+
     setEditMileage(String(car.mileage ?? 0));
     setEditPrice(String(car.price ?? 0));
     setEditInstallment(
@@ -1418,6 +1422,8 @@ function handleRemoveEditDoc(index: number) {
       color: editColor.trim() || 'ไม่ระบุสี',
       mileage: Number(editMileage) || 0,
       price: Number(editPrice) || 0,
+         discount_price: editDiscountPrice ? Number(editDiscountPrice) : null,
+
       monthly_installment: editInstallment ? Number(editInstallment) : null,
       transmission: editTransmission.trim() || 'เกียร์ออโต้',
       fuel: editFuel.trim() || 'เบนซิน',
@@ -1443,6 +1449,8 @@ function handleRemoveEditDoc(index: number) {
         color: updatedCar.color,
         mileage: updatedCar.mileage,
         price: updatedCar.price,
+                discount_price: updatedCar.discount_price ?? null,
+
         monthly_installment: updatedCar.monthly_installment,
         transmission: updatedCar.transmission,
         fuel: updatedCar.fuel,
@@ -3769,6 +3777,19 @@ function handleRemoveEditDoc(index: number) {
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
+                              <div>
+                  <label className="block text-xs font-bold text-rose-600 mb-1">
+                    ราคาส่วนลด/โปรฯ (บาท - ถ้ามี)
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="เว้นว่างหากขายราคาปกติ"
+                    value={editDiscountPrice}
+                    onChange={(e) => setEditDiscountPrice(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-rose-300 text-sm font-bold text-rose-600"
+                  />
+                </div>
+
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
