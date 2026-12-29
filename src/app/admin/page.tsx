@@ -36,6 +36,8 @@ const getInitialForm = () => ({
   year: "",
   registration_year: "",
   price: "",
+    discount_price: "",
+
   cost_price: "",
   repair_budget: "",
   intake_date: getTodayString(),
@@ -225,6 +227,8 @@ export default function AdminPage() {
 
       registration_year: car.registration_year ? String(car.registration_year) : "",
       price: car.price ? String(car.price) : "",
+            discount_price: car.discount_price ? String(car.discount_price) : "",
+
       cost_price: car.cost_price ? String(car.cost_price) : "",
       repair_budget: car.repair_budget ? String(car.repair_budget) : "",
       intake_date: car.intake_date || getTodayString(),
@@ -268,6 +272,8 @@ export default function AdminPage() {
       year: form.year.trim() || null,
       registration_year: form.registration_year.trim() ? Number(form.registration_year.trim()) : null,
       price: Number(form.price) || 0,
+            discount_price: form.discount_price ? Number(form.discount_price) : null,
+
       cost_price: Number(form.cost_price) || 0,
       repair_budget: Number(form.repair_budget) || 0,
       intake_date: form.intake_date || getTodayString(),
@@ -471,11 +477,17 @@ export default function AdminPage() {
 
           <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
             <p className="mb-3 text-xs font-bold text-amber-900">ข้อมูลราคา & ต้นทุนรับเข้า (ต้นทุนจะแสดงเฉพาะหน้าผู้จัดการในระบบ Office)</p>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">ราคาตั้งขาย (บาท) *</label>
                 <input type="number" placeholder="เช่น 359000" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" />
               </div>
+                            <div>
+                <label className="mb-1 block text-xs font-bold text-rose-600">ราคาส่วนลด/โปรฯ (ถ้ามี)</label>
+                <input type="number" placeholder="เช่น 349000" value={form.discount_price} onChange={(e) => setForm({ ...form, discount_price: e.target.value })} className="w-full rounded-xl border border-rose-300 bg-white px-3 py-2 text-sm font-bold text-rose-600" />
+              </div>
+
+
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">ราคาทุนรับเข้า (ไม่บังคับ)</label>
                 <input type="number" placeholder="ใส่ 0 หากยังไม่สรุปทุน" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />

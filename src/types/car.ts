@@ -7,6 +7,7 @@ export interface CarItem {
     registration_year?: number | string | null;
 
   price: number;
+  discount_price?: number | null;
   mileage?: number | string;
   status?: string;
   image_url?: string;

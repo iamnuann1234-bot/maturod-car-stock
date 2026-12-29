@@ -27,6 +27,8 @@ interface Car {
   color: string;
   mileage?: number | null;
   price?: number | null;
+    discount_price?: number | null;
+
   monthly_installment?: number | null;
   transmission: string;
   fuel: string;
@@ -2841,16 +2843,28 @@ function handleRemoveEditDoc(index: number) {
                           </span>
                         </div>
 
-                        <div>
-                          <p className="text-xl font-extrabold text-purple-950">
-                            {formatPriceBaht(car?.price)}
-                          </p>
-                          {instFormatted !== null ? (
-                            <p className="text-xs text-slate-600 font-medium">
-                              ผ่อนประมาณ {instFormatted} บาท/เดือน
-                            </p>
-                          ) : null}
-                        </div>
+                                          <div>
+                    {car?.discount_price && car?.price && Number(car.discount_price) < Number(car.price) ? (
+                      <div>
+                        <p className="text-xs text-slate-400 line-through">
+                          ราคาปกติ {formatPriceBaht(car.price)}
+                        </p>
+                        <p className="text-xl font-extrabold text-red-600 leading-tight">
+                          {formatPriceBaht(car.discount_price)}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-xl font-extrabold text-purple-950">
+                        {formatPriceBaht(car?.price)}
+                      </p>
+                    )}
+                    {instFormatted !== null ? (
+                      <p className="text-xs text-slate-600 font-medium mt-0.5">
+                        ผ่อนประมาณ {instFormatted} บาท/เดือน
+                      </p>
+                    ) : null}
+                  </div>
+
 
                         <div className="grid grid-cols-2 gap-1.5 text-xs text-slate-700 bg-purple-50/50 p-3 rounded-xl border border-purple-100">
                           <span>สี: {car.color || '-'}</span>
@@ -4302,19 +4316,30 @@ function handleRemoveEditDoc(index: number) {
                         {selectedCar.model}
                       </h3>
                     </div>
-                    <div className="text-right">
-                      <p className="text-2xl font-extrabold text-purple-950">
-                        {formatPriceBaht(selectedCar?.price)}
-                      </p>
-                      {formatNumberTH(selectedCar?.monthly_installment) !==
-                      null ? (
-                        <p className="text-xs font-semibold text-slate-600">
-                          ผ่อนประมาณ{' '}
-                          {formatNumberTH(selectedCar?.monthly_installment)}{' '}
-                          บาท/เดือน
-                        </p>
-                      ) : null}
-                    </div>
+                                  <div className="text-right">
+                {selectedCar?.discount_price && selectedCar?.price && Number(selectedCar.discount_price) < Number(selectedCar.price) ? (
+                  <div>
+                    <p className="text-sm text-slate-400 line-through">
+                      ราคาปกติ {formatPriceBaht(selectedCar.price)}
+                    </p>
+                    <p className="text-2xl font-extrabold text-red-600 leading-tight">
+                      {formatPriceBaht(selectedCar.discount_price)}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-2xl font-extrabold text-purple-950">
+                    {formatPriceBaht(selectedCar?.price)}
+                  </p>
+                )}
+                {formatNumberTH(selectedCar?.monthly_installment) !== null ? (
+                  <p className="text-xs font-semibold text-slate-600 mt-0.5">
+                    ผ่อนประมาณ{' '}
+                    {formatNumberTH(selectedCar?.monthly_installment)}{' '}
+                    บาท/เดือน
+                  </p>
+                ) : null}
+              </div>
+
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-sm text-slate-700 bg-purple-50/50 p-4 rounded-xl border border-purple-100">
