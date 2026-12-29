@@ -3620,23 +3620,26 @@ function handleRemoveEditDoc(index: number) {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleToggleAdminButton}
-            className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer self-end sm:self-auto ${
-              isAdmin
-                ? 'bg-amber-300 hover:bg-amber-200 text-purple-950 border-amber-400 font-bold'
-                : 'bg-purple-900/70 hover:bg-purple-800 text-purple-300 border-purple-800/90'
-            }`}
-          >
-            {isAdmin ? 'ล็อกสิทธิ์จัดการสต๊อก' : 'จัดการสต๊อก'}
-          </button>
-                    <a
-            href="/office"
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-900/70 hover:bg-purple-800 text-purple-200 border border-purple-700/80 transition"
-          >
-            ระบบสำนักงาน (Office)
-          </a>
+          <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+            <button
+              type="button"
+              onClick={handleToggleAdminButton}
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                isAdmin
+                  ? 'bg-amber-300 hover:bg-amber-200 text-purple-950 border-amber-400 font-bold'
+                  : 'bg-purple-900/70 hover:bg-purple-800 text-purple-300 border-purple-800/90'
+              }`}
+            >
+              {isAdmin ? 'ล็อกสิทธิ์จัดการสต็อก' : 'จัดการสต็อก'}
+            </button>
+            <a
+              href="/office"
+              className="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-purple-900/70 hover:bg-purple-800 text-purple-300 border border-purple-800/90 transition"
+            >
+              ระบบสำนักงาน (Office)
+            </a>
+          </div>
+
 
         </div>
       </footer>
