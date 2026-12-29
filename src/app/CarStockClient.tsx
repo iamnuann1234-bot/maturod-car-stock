@@ -3631,6 +3631,13 @@ function handleRemoveEditDoc(index: number) {
           >
             {isAdmin ? 'ล็อกสิทธิ์จัดการสต๊อก' : 'จัดการสต๊อก'}
           </button>
+                    <a
+            href="/office"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-900/70 hover:bg-purple-800 text-purple-200 border border-purple-700/80 transition"
+          >
+            ระบบสำนักงาน (Office)
+          </a>
+
         </div>
       </footer>
 
