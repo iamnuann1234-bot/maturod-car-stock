@@ -1831,6 +1831,12 @@ const [salesMonthFilter, setSalesMonthFilter] = useState('all');
           <Link href="/" className="block text-center py-2 rounded-xl bg-white/10 hover:bg-white/20">
             กลับหน้าเว็บลูกค้า
           </Link>
+            <Link
+              href="/admin"
+              className="block w-full text-center py-2 rounded-xl bg-amber-400 text-purple-950 font-bold hover:bg-amber-300"
+            >
+              ไปหน้าจัดการสต็อก (Admin)
+            </Link>
           <button
             type="button"
             onClick={handleLogout}

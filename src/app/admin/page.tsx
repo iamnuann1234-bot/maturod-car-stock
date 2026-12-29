@@ -404,6 +404,8 @@ export default function AdminPage() {
           <div className="flex flex-wrap items-center gap-2">
             <a
               href="/office"
+              target="_blank"
+              rel="noreferrer"
               className="rounded-xl bg-amber-400 px-4 py-2 text-sm font-bold text-purple-950 hover:bg-amber-300"
             >
               ไปหน้าสำนักงาน
